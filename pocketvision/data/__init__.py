@@ -1,0 +1,3 @@
+from .labels import CLASSES, IGNORE_INDEX, NUM_CLASSES
+
+__all__ = ["CLASSES", "IGNORE_INDEX", "NUM_CLASSES"]
