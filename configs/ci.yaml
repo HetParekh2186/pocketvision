@@ -1,0 +1,24 @@
+# Tiny config used by CI and the overfit test: synthetic data, CPU, minutes not hours.
+extends: default.yaml
+device: cpu
+data:
+  synthetic: true
+  size: [96, 96]
+model:
+  backbone: mobilenetv3_small_100
+  pretrained: false
+  decoder_width: 32
+train:
+  epochs: 2
+  batch_size: 4
+  num_workers: 0
+  amp: false
+  limit_train: 16
+  limit_eval: 8
+  log_every: 1
+prune:
+  rounds: 1
+  finetune_epochs: 1
+export:
+  formats: [onnx]
+  parity_images: 4

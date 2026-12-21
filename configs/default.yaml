@@ -1,0 +1,84 @@
+# PocketVision default pipeline config. Every stage reads its own section.
+# Override anything from the CLI:  pv train configs/default.yaml train.epochs=5
+name: pocketvision
+seed: 0
+device: auto            # auto | cuda | cpu | mps
+runs_dir: runs
+
+data:
+  root: datasets        # canonical layout written by `pv prepare-*`
+  teacher_cache: cache/teachers
+  size: [256, 256]      # student input (H, W)
+  synthetic: false      # true = procedural scenes only (CI, smoke tests)
+  train:
+    - {name: nyu, split: train}
+    - {name: ade20k, split: train}
+    - {name: own, split: train}
+  eval:
+    nyu: {name: nyu, split: test, eigen_crop: true, depth_mode: relative}
+    ade20k: {name: ade20k, split: val}
+    own: {name: own, split: heldout, pseudo_gt: true}
+  calib: {name: own, split: calib, count: 500}
+
+teachers:
+  depth: depth-anything/Depth-Anything-V2-Large-hf
+  depth_metric: depth-anything/Depth-Anything-V2-Metric-Indoor-Large-hf
+  seg: nvidia/segformer-b5-finetuned-ade-640-640
+  cache_size: [256, 256]   # resolution the pseudo-labels are stored at
+  batch_size: 4
+  fp16: true
+  topk: 3
+
+model:
+  backbone: mobilenetv3_large_100
+  pretrained: true
+  decoder_width: 64
+  tasks: [depth, seg]
+
+loss:
+  w_depth: 1.0
+  w_grad: 0.5
+  w_ce: 1.0
+  w_kl: 1.0
+  temperature: 2.0
+  uncertainty: false
+
+train:
+  epochs: 30
+  batch_size: 16
+  lr: 1.0e-3
+  backbone_lr_mult: 0.1
+  weight_decay: 1.0e-4
+  warmup_epochs: 1
+  num_workers: 4
+  amp: true
+  grad_clip: 1.0
+  eval_every: 1
+  log_every: 50
+  limit_train: null     # cap samples per epoch (quick runs)
+  limit_eval: null
+  distill: true         # false = baseline trained on ground truth only
+
+prune:
+  rounds: 3
+  ratio_per_round: 0.2  # fraction of channels removed per round
+  finetune_epochs: 3
+  max_miou_drop: 3.0    # stop when accuracy budget is spent (points)
+  max_absrel_rise: 0.01
+
+quant:
+  method: ptq           # ptq | qat
+  qat_epochs: 3
+  fp16_layers: []       # module names kept in float (filled from sensitivity analysis)
+  sensitivity_top: 3
+
+export:
+  formats: [onnx, tflite]   # onnx | tflite | coreml
+  seg_output: argmax        # argmax | probs | logits
+  upsample: false           # false = outputs at stride 4, shader upsamples
+  parity_images: 100
+  opset: 17
+
+tracking:
+  backend: none           # none | wandb | mlflow
+  project: pocketvision
