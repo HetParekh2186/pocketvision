@@ -189,6 +189,6 @@ ADE20K_INDOOR_SCENES = frozenset(
         "cafeteria", "bar", "coffee_shop", "shop", "clothing_store", "artists_loft", "television_room",
         "poolroom_home", "recreation_room", "wet_bar", "galley", "kitchenette", "garage_indoor",
         "warehouse_indoor", "gymnasium_indoor", "lecture_room", "computer_room", "home_theater",
-        "music_studio", "pub_indoor", "living_room", "bow_window_indoor", "shower", "sauna",
+        "music_studio", "pub_indoor", "bow_window_indoor", "shower", "sauna",
     }
 )  # fmt: skip

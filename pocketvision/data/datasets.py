@@ -96,7 +96,9 @@ class FolderDataset(Dataset):
 
         spath = self.dir / "seg" / f"{sid}.png"
         sample["has_seg"] = spath.exists()
-        sample["seg"] = read_seg(spath) if spath.exists() else torch.full((h, w), IGNORE_INDEX, dtype=torch.long)
+        sample["seg"] = (
+            read_seg(spath) if spath.exists() else torch.full((h, w), IGNORE_INDEX, dtype=torch.long)
+        )
 
         tpath = self.teacher_dir / f"{sid}.npz" if self.teacher_dir else None
         sample["has_teacher"] = bool(tpath and tpath.exists())
@@ -134,7 +136,9 @@ class SyntheticDataset(Dataset):
     (floor plane with a depth gradient, back wall, ceiling, and a few boxes of known class).
     """
 
-    def __init__(self, n: int = 8, size: tuple[int, int] = (128, 128), seed: int = 0, with_teacher: bool = True):
+    def __init__(
+        self, n: int = 8, size: tuple[int, int] = (128, 128), seed: int = 0, with_teacher: bool = True
+    ):
         self.n = n
         self.size = size
         self.seed = seed
