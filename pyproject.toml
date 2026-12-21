@@ -23,7 +23,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-teachers = ["transformers>=4.45", "h5py>=3.10", "scipy>=1.11"]
+teachers = ["transformers>=4.56", "h5py>=3.10", "scipy>=1.11"]
 compress = ["torch-pruning>=1.4"]
 export = ["onnx>=1.16", "onnxruntime>=1.18"]
 litert = ["ai-edge-torch>=0.2; platform_system == 'Linux'"]
