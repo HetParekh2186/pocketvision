@@ -1,0 +1,43 @@
+# XcodeGen spec (the .xcodeproj is generated on the macOS CI runner: `xcodegen generate`).
+name: PocketVision
+options:
+  bundleIdPrefix: dev.pocketvision
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  PocketVisionCore:
+    path: PocketVisionCore
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  PocketVision:
+    type: application
+    platform: iOS
+    sources:
+      - path: PocketVision
+      - path: Models
+        type: folder        # copied verbatim; .mlpackage files are compiled at first launch
+        optional: true
+    dependencies:
+      - package: PocketVisionCore
+    info:
+      path: PocketVision/Info.plist
+      properties:
+        CFBundleDisplayName: PocketVision
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSCameraUsageDescription: PocketVision runs depth and segmentation on the camera feed, on device.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIRequiredDeviceCapabilities: [arm64, metal]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.pocketvision.app
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO

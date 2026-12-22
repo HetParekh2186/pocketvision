@@ -1,0 +1,9 @@
+*.xcodeproj/
+build/
+DerivedData/
+.build/
+.swiftpm/
+Models/*
+!Models/.gitkeep
+*.ipa
+PocketVision/Info.plist
