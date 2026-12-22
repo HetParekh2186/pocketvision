@@ -36,4 +36,8 @@ def test_overfit_eight_images(ci_cfg):
         end, logs = criterion(model(batch["image"]), batch)
     assert ckpt.exists()
     assert float(end) < 0.15 * float(start), (float(start), logs)
+    # Each task must actually learn: a depth prediction uncorrelated with the target scores ~1.0
+    # (normalized units), which once hid behind a falling total.
+    assert logs["ssi"] < 0.3, logs
+    assert logs["ce"] < 0.5, logs
     assert metrics["summary"]  # evaluation ran on the synthetic eval sets

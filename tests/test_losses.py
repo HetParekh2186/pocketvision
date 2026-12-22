@@ -66,3 +66,17 @@ def test_alignment_degenerate_constant_prediction_is_stable():
     pred = target.clone()
     s, t = align_scale_shift(pred, target, torch.ones_like(target, dtype=torch.bool))
     assert torch.allclose(s * pred + t, target, atol=1e-5)
+
+
+def test_depth_losses_are_unitless():
+    # Teacher disparity (tens) and GT disparity (1/m, below 1) must give the same loss
+    # for the same structure, or depth swamps segmentation and the two sources are unbalanced.
+    torch.manual_seed(0)
+    pred = torch.rand(2, 1, 16, 16)
+    target = torch.rand(2, 1, 16, 16)
+    mask = torch.ones_like(target, dtype=torch.bool)
+    mask[:, :, :2] = False
+    for fn in (ssi_loss, gradient_matching_loss):
+        base = fn(pred, target, mask)
+        assert torch.allclose(fn(pred, target * 50 + 3, mask), base, rtol=1e-4, atol=1e-5)
+        assert torch.allclose(fn(pred, target * 0.02, mask), base, rtol=1e-4, atol=1e-5)

@@ -39,8 +39,26 @@ def align_scale_shift(
     return s.view(-1, 1, 1, 1), t.view(-1, 1, 1, 1)
 
 
+def normalize_target(target: torch.Tensor, mask: torch.Tensor, eps: float = 1e-6) -> torch.Tensor:
+    """Per-image (target - median) / mean|target - median| over valid pixels (MiDaS).
+
+    Teacher disparities (tens) and ground-truth disparities (1/m, below 1) live on very
+    different scales; without this the loss is in target units, so depth swamps the
+    segmentation terms and teacher-labelled images outweigh ground-truth ones.
+    """
+    m = mask.bool()
+    flat = torch.where(m, target, torch.full_like(target, float("nan"))).flatten(1)
+    med = flat.nanmedian(dim=1).values.nan_to_num(0.0).view(-1, 1, 1, 1)
+    dev = ((target - med).abs() * m).sum((1, 2, 3)) / m.sum((1, 2, 3)).clamp(min=1)
+    return torch.where(m, (target - med) / dev.clamp(min=eps).view(-1, 1, 1, 1), torch.zeros_like(target))
+
+
 def ssi_loss(pred: torch.Tensor, target: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
-    """Scale-and-shift-invariant MAE (MiDaS-style), averaged over images with any valid pixel."""
+    """Scale-and-shift-invariant MAE (MiDaS-style), averaged over images with any valid pixel.
+
+    The target is normalized per image first, so the loss is unitless.
+    """
+    target = normalize_target(target, mask)
     s, t = align_scale_shift(pred, target, mask)
     m = mask.float()
     err = (s * pred + t - target).abs() * m
@@ -55,8 +73,14 @@ def ssi_loss(pred: torch.Tensor, target: torch.Tensor, mask: torch.Tensor) -> to
 def gradient_matching_loss(
     pred: torch.Tensor, target: torch.Tensor, mask: torch.Tensor, scales: int = 4
 ) -> torch.Tensor:
-    """Multi-scale gradient matching on the aligned residual (sharp, correctly placed edges)."""
-    s, t = align_scale_shift(pred, target, mask)
+    """Multi-scale gradient matching on the aligned residual (sharp, correctly placed edges).
+
+    The alignment is solved on a detached prediction. With gradients through s, the cheapest
+    way to remove high-frequency residual is s -> 0 (prediction ignored), a collapse the SSI
+    term cannot escape because its gradient also scales with s. Regression-tested.
+    """
+    target = normalize_target(target, mask)
+    s, t = align_scale_shift(pred.detach(), target, mask)
     residual = (s * pred + t - target) * mask.float()
     m = mask.float()
     total = pred.sum() * 0.0
