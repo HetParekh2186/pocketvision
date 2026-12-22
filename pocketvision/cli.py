@@ -70,6 +70,9 @@ def main(argv: list[str] | None = None) -> int:
     sp = add("export", "stage 5: ONNX / LiteRT / Core ML + parity")
     sp.add_argument("--ckpt", required=True)
     sp.add_argument("--tag")
+    sp = add("pack-calib", "save calibration images to an .npz (CI exports Core ML from it)")
+    sp.add_argument("--out", required=True)
+    sp.add_argument("--count", type=int, default=128)
     sp = add("evaluate", "evaluate a checkpoint or exported model")
     sp.add_argument("--ckpt")
     sp.add_argument("--onnx")
@@ -160,6 +163,10 @@ def main(argv: list[str] | None = None) -> int:
         from pocketvision.pipeline import stage_export
 
         _print(stage_export(_cfg(args), args.ckpt, args.tag))
+    elif args.cmd == "pack-calib":
+        from pocketvision.pipeline import pack_calibration
+
+        print(pack_calibration(_cfg(args), args.out, args.count))
     elif args.cmd == "evaluate":
         from pocketvision.bench.evaluate import evaluate_predictor, torch_predictor
         from pocketvision.utils import get_device, load_checkpoint

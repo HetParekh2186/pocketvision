@@ -43,6 +43,11 @@ def calibration_batches(cfg: dict, count: int | None = None, batch_size: int = 8
     data = cfg["data"]
     size = tuple(data["size"])
     count = count or data.get("calib", {}).get("count", 500)
+    if data.get("calib_npz"):  # packed by `pv pack-calib`: lets CI export without the datasets
+        from pocketvision.data.transforms import normalize
+
+        imgs = torch.from_numpy(load_calib_npz(data["calib_npz"]))[:count].float() / 255.0
+        return [normalize(b) for b in imgs.split(batch_size)]
     if data.get("synthetic"):
         ds = SyntheticDataset(min(count, 16), size, seed=4242)
     else:
@@ -50,6 +55,24 @@ def calibration_batches(cfg: dict, count: int | None = None, batch_size: int = 8
         ds = FolderDataset(data["root"], spec["name"], spec["split"], EvalTransform(size), limit=count)
     loader = DataLoader(ds, batch_size=batch_size, collate_fn=collate)
     return [b["image"] for b in loader]
+
+
+def pack_calibration(cfg: dict, out: str | Path, count: int = 128) -> Path:
+    """Save calibration images as uint8 NCHW in an .npz (a release asset for the macOS Core ML export)."""
+    import numpy as np
+
+    imgs = torch.cat([(denormalize(b) * 255).round().clamp(0, 255) for b in calibration_batches(cfg, count)])
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(out, images=imgs.to(torch.uint8).numpy())
+    return out
+
+
+def load_calib_npz(path: str | Path):
+    import numpy as np
+
+    with np.load(path) as z:
+        return z["images"]
 
 
 def latency_for(cfg: dict, stage: str, onnx_path: Path | None = None) -> dict | None:

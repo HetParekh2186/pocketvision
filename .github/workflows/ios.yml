@@ -58,7 +58,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "${{ inputs.release_tag }}" -R "${{ github.repository }}" -p "*.mlpackage.zip" -D dl
+          gh release download "${{ inputs.release_tag }}" -R "${{ github.repository }}" -p "*.mlpackage.zip" -D dl || true
+          if ! ls dl/*.mlpackage.zip >/dev/null 2>&1; then
+            # No Core ML models yet (trained on Windows): export from the checkpoint here, on macOS,
+            # where Core ML parity can actually run, then attach them to the release.
+            gh release download "${{ inputs.release_tag }}" -R "${{ github.repository }}" -p final.pt -p calib.npz -D ck
+            pv export configs/public.yaml runs_dir=runs-rel data.calib_npz=ck/calib.npz "export.formats=[coreml]" --ckpt ck/final.pt --tag final
+            python - <<'PY'
+          import json, sys
+          r = json.load(open("runs-rel/export/final_export.json"))
+          print(json.dumps({k: v.get("parity") if isinstance(v, dict) else v for k, v in r.items()}, indent=2))
+          fp16 = r.get("final-coreml-fp16", {})
+          sys.exit(0 if isinstance(fp16, dict) and fp16.get("parity", {}).get("passed") else "Core ML fp16 parity failed")
+          PY
+            mkdir -p dl
+            (cd runs-rel/export && for p in *.mlpackage; do zip -qry "$GITHUB_WORKSPACE/dl/$p.zip" "$p"; done)
+            gh release upload "${{ inputs.release_tag }}" dl/*.mlpackage.zip runs-rel/export/final_export.json --clobber -R "${{ github.repository }}"
+          fi
           for z in dl/*.mlpackage.zip; do unzip -q "$z" -d app/ios/Models/; done
       - run: ls -la app/ios/Models/
 
