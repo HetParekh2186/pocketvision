@@ -52,7 +52,7 @@ def apply_overrides(cfg: dict, overrides: list[str] | None) -> dict:
 
 def load_config(path: str | Path, overrides: list[str] | None = None) -> dict:
     path = Path(path)
-    raw = yaml.safe_load(path.read_text()) or {}
+    raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     parent = raw.pop("extends", None)
     if parent:
         base = load_config(path.parent / parent)

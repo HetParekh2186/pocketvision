@@ -24,7 +24,7 @@ THERMAL_NAMES = ["none", "light", "moderate", "severe", "critical", "emergency",
 
 
 def read_device_csv(path: str | Path) -> dict[str, np.ndarray | list]:
-    with open(path, newline="") as f:
+    with open(path, newline="", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
     if not rows:
         raise ValueError(f"{path} has no rows")

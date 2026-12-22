@@ -101,7 +101,8 @@ def train(
     out_dir: str | Path | None = None,
     lr_scale: float = 1.0,
     step_hook=None,
-) -> tuple[torch.nn.Module, Path, dict]:
+    save: bool = True,
+) -> tuple[torch.nn.Module, Path | None, dict]:
     """Train (or fine-tune) and return (model, checkpoint path, final eval metrics)."""
     seed_everything(cfg.get("seed", 0))
     tr = cfg["train"]
@@ -192,14 +193,16 @@ def train(
             log.info("[%s] eval %s", stage, {k: round(v, 4) for k, v in metrics["summary"].items()})
             model.to(device)
     tracker.finish()
-    ckpt = save_checkpoint(
-        out_dir / f"{stage}.pt",
-        model,
-        cfg,
-        stage,
-        metrics,
-        params=count_params(model),
-        loss_history=history[-200:],
-    )
+    ckpt = None
+    if save:  # QAT passes save=False: fake-quant hooks are not picklable
+        ckpt = save_checkpoint(
+            out_dir / f"{stage}.pt",
+            model,
+            cfg,
+            stage,
+            metrics,
+            params=count_params(model),
+            loss_history=history[-200:],
+        )
     model.to(device)
     return model, ckpt, metrics

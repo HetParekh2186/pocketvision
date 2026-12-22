@@ -30,7 +30,7 @@ def _mkdirs(base: Path, *subs: str) -> None:
 
 def _write_manifest(out: Path, info: dict) -> None:
     out.mkdir(parents=True, exist_ok=True)
-    (out / "MANIFEST.json").write_text(json.dumps(info, indent=2))
+    (out / "MANIFEST.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
 
 
 def prepare_nyu(mat_path: str | Path, out_root: str | Path, splits_mat: str | Path | None = None) -> dict:
@@ -77,7 +77,7 @@ def prepare_ade20k(ade_root: str | Path, out_root: str | Path, indoor_only: bool
     scenes: dict[str, str] = {}
     scene_file = root / "sceneCategories.txt"
     if scene_file.exists():
-        for line in scene_file.read_text().splitlines():
+        for line in scene_file.read_text(encoding="utf-8").splitlines():
             if line.strip():
                 sid, scene = line.split()[:2]
                 scenes[sid] = scene

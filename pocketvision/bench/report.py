@@ -26,14 +26,14 @@ FRAME_BUDGET_MS = 33.3
 
 def load_stages(path: str | Path) -> list[dict]:
     p = Path(path)
-    return json.loads(p.read_text()) if p.exists() else []
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else []
 
 
 def append_stage(path: str | Path, record: dict) -> None:
     rows = [r for r in load_stages(path) if r.get("stage") != record.get("stage")]
     rows.append(record)
     Path(path).parent.mkdir(parents=True, exist_ok=True)
-    Path(path).write_text(json.dumps(rows, indent=2, default=str))
+    Path(path).write_text(json.dumps(rows, indent=2, default=str), encoding="utf-8")
 
 
 def _fmt(v, nd=3) -> str:
@@ -165,6 +165,6 @@ def write_report(stages_path: str | Path, out_dir: str | Path) -> dict:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     table = stage_table(rows)
-    (out_dir / "stages.md").write_text(table + "\n")
+    (out_dir / "stages.md").write_text(table + "\n", encoding="utf-8")
     chart = accuracy_latency_chart(rows, out_dir / "accuracy_vs_latency.png")
     return {"table": str(out_dir / "stages.md"), "chart": str(chart) if chart else None, "stages": len(rows)}
