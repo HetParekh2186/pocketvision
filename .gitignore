@@ -48,3 +48,8 @@ app/android/captures/
 Thumbs.db
 .idea/
 .vscode/
+
+# Golden hard cases (commit only if licences allow)
+golden/*.jpg
+golden/*.png
+golden/expected/
