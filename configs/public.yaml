@@ -1,0 +1,19 @@
+# First real run: public datasets only (no own phone videos yet).
+# Calibration uses NYU train frames instead of own-video frames; swap back to default.yaml
+# once `pv prepare-own` has been run.
+extends: default.yaml
+
+data:
+  train:
+    - {name: nyu, split: train}
+    - {name: ade20k, split: train}
+  eval:
+    nyu: {name: nyu, split: test, eigen_crop: true, depth_mode: relative}
+    ade20k: {name: ade20k, split: val}
+  calib: {name: nyu, split: train, count: 500}
+
+train:
+  batch_size: 12        # fits the 6 GB RTX 3060 Laptop at 256x256 with AMP
+
+export:
+  formats: [onnx, coreml]

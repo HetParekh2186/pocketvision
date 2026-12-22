@@ -53,3 +53,4 @@ Thumbs.db
 golden/*.jpg
 golden/*.png
 golden/expected/
+downloads/
