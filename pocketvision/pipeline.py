@@ -170,7 +170,7 @@ def stage_prune(cfg: dict, ckpt_path: str | Path) -> Path:
 
     def finetune(m, r):
         m, _, _ = train(cfg, model=m, epochs=cfg["prune"]["finetune_epochs"], stage=f"prune-r{r + 1}-ft",
-                        out_dir=runs(cfg) / "prune", lr_scale=0.1)  # fmt: skip
+                        out_dir=runs(cfg) / "prune", lr_scale=cfg["prune"].get("finetune_lr_scale", 0.1))  # fmt: skip
         return m.cpu()
 
     def evaluate(m):

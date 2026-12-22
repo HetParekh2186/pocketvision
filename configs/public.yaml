@@ -18,3 +18,8 @@ train:
 
 export:
   formats: [onnx, coreml]
+
+prune:
+  ratio_per_round: 0.1  # 0.2 cost 24 mIoU points in round 1 on the first run
+  finetune_epochs: 5
+  finetune_lr_scale: 0.3

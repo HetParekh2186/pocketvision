@@ -79,7 +79,8 @@ class StudentConfig:
 
 
 class Student(nn.Module):
-    """Returns {"depth": Bx1xHxW (relative disparity, >= 0), "seg": BxCxHxW logits, "feats": [...]}."""
+    """Returns {"depth": Bx1xHxW (relative disparity, normalized units: per-image median ~0, mean
+    abs deviation ~1, bigger = nearer), "seg": BxCxHxW logits, "feats": [...]}."""
 
     def __init__(self, cfg: StudentConfig | None = None, **overrides):
         super().__init__()
@@ -105,8 +106,11 @@ class Student(nn.Module):
             d = self.depth_head(feats)
             if upsample:
                 d = F.interpolate(d, size=size, mode="bilinear", align_corners=False)
-            # softplus, not ReLU: a ReLU output dies on real data (all pixels <= 0, zero gradient).
-            out["depth"] = F.softplus(d)
+            # Linear output in normalized disparity units (see losses.normalize_target). A ReLU or
+            # softplus here died on real data: with a scale-invariant loss nothing pins the output
+            # range, it drifted negative and the gradient vanished. The anchor loss pins it instead;
+            # DeployWrapper shifts it positive for the apps.
+            out["depth"] = d
         if self.seg_head is not None:
             s = self.seg_head(feats)
             if upsample:
@@ -138,12 +142,15 @@ class DeployWrapper(nn.Module):
     def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         x = (x - self.mean) * self.inv_std
         out = self.model(x, upsample=self.upsample)
+        # Apps want positive disparity (bigger = nearer); shift each frame so its minimum is ~0.
+        depth = out["depth"]
+        depth = depth - depth.amin(dim=(2, 3), keepdim=True) + 1e-3
         seg = out["seg"]
         if self.seg_output == "argmax":
             seg = seg.argmax(1, keepdim=True).float()
         elif self.seg_output == "probs":
             seg = seg.softmax(1)
-        return out["depth"], seg
+        return depth, seg
 
 
 def build_student(cfg: dict | StudentConfig | None = None) -> Student:

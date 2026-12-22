@@ -4,7 +4,9 @@ from pocketvision.data.datasets import SyntheticDataset, collate
 from pocketvision.train.losses import (
     DistillLoss,
     align_scale_shift,
+    anchor_loss,
     gradient_matching_loss,
+    normalize_target,
     ssi_loss,
     topk_kl_loss,
 )
@@ -80,3 +82,14 @@ def test_depth_losses_are_unitless():
         base = fn(pred, target, mask)
         assert torch.allclose(fn(pred, target * 50 + 3, mask), base, rtol=1e-4, atol=1e-5)
         assert torch.allclose(fn(pred, target * 0.02, mask), base, rtol=1e-4, atol=1e-5)
+
+
+def test_anchor_pins_scale_and_sign():
+    # SSI/gradient terms are blind to scale and sign; the anchor is not, which stops drift.
+    torch.manual_seed(0)
+    target = torch.rand(2, 1, 16, 16) + 0.1
+    mask = torch.ones_like(target, dtype=torch.bool)
+    good = normalize_target(target, mask)
+    assert anchor_loss(good, target, mask) < 1e-5
+    assert ssi_loss(-3 * good + 7, target, mask) < 1e-4  # invariant terms cannot tell
+    assert anchor_loss(-3 * good + 7, target, mask) > 1.0  # the anchor can

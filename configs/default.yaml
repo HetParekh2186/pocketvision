@@ -38,6 +38,7 @@ model:
 loss:
   w_depth: 1.0
   w_grad: 0.5
+  w_anchor: 0.1         # unaligned L1 that pins the depth output's scale/shift (prevents drift)
   w_ce: 1.0
   w_kl: 1.0
   temperature: 2.0
@@ -63,6 +64,7 @@ prune:
   rounds: 3
   ratio_per_round: 0.2  # fraction of channels removed per round
   finetune_epochs: 3
+  finetune_lr_scale: 0.1  # fine-tune LR = train.lr * this
   max_miou_drop: 3.0    # stop when accuracy budget is spent (points)
   max_absrel_rise: 0.01
 

@@ -65,6 +65,7 @@ def build_loss(cfg: dict) -> DistillLoss:
     return DistillLoss(
         w_depth=lc["w_depth"],
         w_grad=lc["w_grad"],
+        w_anchor=lc.get("w_anchor", 0.1),
         w_ce=lc["w_ce"],
         w_kl=lc["w_kl"] if distill else 0.0,
         temperature=lc["temperature"],

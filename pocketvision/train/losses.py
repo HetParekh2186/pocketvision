@@ -70,6 +70,22 @@ def ssi_loss(pred: torch.Tensor, target: torch.Tensor, mask: torch.Tensor) -> to
     return per.mean()
 
 
+def anchor_loss(pred: torch.Tensor, target: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
+    """Unaligned L1 to the normalized target.
+
+    The SSI and gradient terms are blind to the output's scale, shift and sign, so without a
+    weak anchor the raw output drifts (on the first real run it drifted until the activation
+    saturated and depth died at epoch 14). Kept small so the invariant terms still lead.
+    """
+    m = mask.float()
+    n = m.sum((1, 2, 3))
+    has = n > 0
+    if not has.any():
+        return pred.sum() * 0.0
+    err = ((pred - normalize_target(target, mask)).abs() * m).sum((1, 2, 3))
+    return (err[has] / n[has]).mean()
+
+
 def gradient_matching_loss(
     pred: torch.Tensor, target: torch.Tensor, mask: torch.Tensor, scales: int = 4
 ) -> torch.Tensor:
@@ -159,6 +175,7 @@ class DistillLoss(nn.Module):
         self,
         w_depth: float = 1.0,
         w_grad: float = 0.5,
+        w_anchor: float = 0.1,
         w_ce: float = 1.0,
         w_kl: float = 1.0,
         temperature: float = 2.0,
@@ -166,7 +183,7 @@ class DistillLoss(nn.Module):
         tasks: tuple[str, ...] = ("depth", "seg"),
     ):
         super().__init__()
-        self.w = {"depth": w_depth, "grad": w_grad, "ce": w_ce, "kl": w_kl}
+        self.w = {"depth": w_depth, "grad": w_grad, "anchor": w_anchor, "ce": w_ce, "kl": w_kl}
         self.temperature = temperature
         self.tasks = tasks
         self.uncertainty = UncertaintyWeighting(list(tasks)) if uncertainty else None
@@ -189,7 +206,12 @@ class DistillLoss(nn.Module):
             pred = out["depth"]
             parts["ssi"] = ssi_loss(pred, target, mask)
             parts["grad"] = gradient_matching_loss(pred, target, mask)
-            task_losses["depth"] = self.w["depth"] * parts["ssi"] + self.w["grad"] * parts["grad"]
+            parts["anchor"] = anchor_loss(pred, target, mask)
+            task_losses["depth"] = (
+                self.w["depth"] * parts["ssi"]
+                + self.w["grad"] * parts["grad"]
+                + self.w["anchor"] * parts["anchor"]
+            )
         if "seg" in self.tasks and "seg" in out:
             logits = out["seg"]
             seg = batch["seg"].clone()
