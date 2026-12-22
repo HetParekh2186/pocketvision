@@ -82,11 +82,11 @@ jobs:
           cp -R build/Build/Products/Release-iphoneos/PocketVision.app Payload/
           zip -qry "PocketVision-${{ inputs.release_tag || 'dev' }}-unsigned.ipa" Payload
           ls -la *.ipa
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pocketvision-ios-unsigned-ipa
           path: app/ios/*.ipa
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: inputs.release_tag == ''
         with:
           name: ios-export-report
