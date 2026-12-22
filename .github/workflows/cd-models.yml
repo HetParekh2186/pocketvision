@@ -19,6 +19,9 @@ permissions:
 jobs:
   bundle:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.t.outputs.tag }}
+      coreml: ${{ steps.t.outputs.coreml }}
     steps:
       - name: Resolve tag and check for models
         id: t
@@ -28,8 +31,10 @@ jobs:
           TAG="${{ inputs.tag || github.event.release.tag_name }}"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           N=$(gh release view "$TAG" -R "${{ github.repository }}" --json assets -q '[.assets[].name | select(endswith(".tflite"))] | length')
+          M=$(gh release view "$TAG" -R "${{ github.repository }}" --json assets -q '[.assets[].name | select(endswith(".mlpackage.zip"))] | length')
           echo "models=$N" >> "$GITHUB_OUTPUT"
-          echo "release $TAG has $N .tflite assets"
+          echo "coreml=$M" >> "$GITHUB_OUTPUT"
+          echo "release $TAG has $N .tflite and $M Core ML assets"
       - uses: actions/checkout@v4
         if: steps.t.outputs.models != '0'
         with:
@@ -55,3 +60,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "${{ steps.t.outputs.tag }}" app/android/pocketvision-*-with-models.apk --clobber -R "${{ github.repository }}"
+
+  ios:
+    needs: bundle
+    if: needs.bundle.outputs.coreml != '0'
+    uses: ./.github/workflows/ios.yml
+    with:
+      release_tag: ${{ needs.bundle.outputs.tag }}

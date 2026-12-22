@@ -81,3 +81,9 @@ jobs:
             gh release create "$TAG" --title "PocketVision $TAG" --generate-notes --verify-tag
           fi
           gh release upload "$TAG" dist/* --clobber
+
+  ios:
+    needs: build
+    uses: ./.github/workflows/ios.yml
+    with:
+      release_tag: ${{ inputs.tag || github.ref_name }}

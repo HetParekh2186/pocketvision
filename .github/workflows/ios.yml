@@ -1,0 +1,100 @@
+name: iOS
+
+# Core ML export + parity on macOS, Swift core tests, and an unsigned .ipa you install from Windows
+# with Sideloadly (free Apple ID). Called by CI on every push and by Release / CD with a tag, in which
+# case the release's trained .mlpackage models are bundled and the IPA is attached to the release.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Bundle models from this release and attach the IPA (empty = demo models)"
+        required: false
+        default: ""
+  workflow_call:
+    inputs:
+      release_tag:
+        type: string
+        required: false
+        default: ""
+
+concurrency:
+  group: ios-${{ github.ref }}-${{ inputs.release_tag }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install (torch pinned to a coremltools-supported version)
+        run: |
+          pip install "torch==2.7.1" "torchvision==0.22.1"
+          pip install -e ".[compress,export,dev]" "coremltools>=8.3"
+      - name: Core ML export parity (fp32 / fp16 / int8) on macOS
+        run: pytest tests/test_export.py -k coreml -v
+
+      - name: Demo models (real student architecture, 256x256, synthetic weights)
+        if: inputs.release_tag == ''
+        run: |
+          pv pipeline configs/ci.yaml runs_dir=runs-ios train.epochs=1 "data.size=[256,256]" \
+            model.backbone=mobilenetv3_large_100 model.decoder_width=64 "export.formats=[coreml]"
+          cp -R runs-ios/export/*.mlpackage app/ios/Models/
+      - name: Release models
+        if: inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ inputs.release_tag }}" -R "${{ github.repository }}" -p "*.mlpackage.zip" -D dl
+          for z in dl/*.mlpackage.zip; do unzip -q "$z" -d app/ios/Models/; done
+      - run: ls -la app/ios/Models/
+
+      - name: Swift core tests
+        run: swift test --package-path app/ios/PocketVisionCore
+
+      - name: Generate Xcode project
+        working-directory: app/ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Build unsigned IPA
+        working-directory: app/ios
+        run: |
+          VERSION="${{ inputs.release_tag }}"; VERSION="${VERSION#v}"; VERSION="${VERSION:-0.1.0}"
+          xcodebuild -project PocketVision.xcodeproj -scheme PocketVision -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -40
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/PocketVision.app Payload/
+          zip -qry "PocketVision-${{ inputs.release_tag || 'dev' }}-unsigned.ipa" Payload
+          ls -la *.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pocketvision-ios-unsigned-ipa
+          path: app/ios/*.ipa
+      - uses: actions/upload-artifact@v4
+        if: inputs.release_tag == ''
+        with:
+          name: ios-export-report
+          path: |
+            runs-ios/export/*.json
+            runs-ios/stages.json
+      - name: Attach IPA to release
+        if: inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ inputs.release_tag }}" app/ios/*.ipa --clobber -R "${{ github.repository }}"
