@@ -18,11 +18,22 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    val releaseKeystore = rootProject.file("release.jks")
+    signingConfigs {
+        if (releaseKeystore.exists()) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = System.getenv("PV_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("PV_KEY_ALIAS")
+                keyPassword = System.getenv("PV_KEY_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = false
-            // CI signs release builds with the debug key unless a real keystore is provided.
-            signingConfig = signingConfigs.getByName("debug")
+            // Real key if CI decoded one (secrets ANDROID_KEYSTORE_*), otherwise the debug key.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {

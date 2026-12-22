@@ -1,0 +1,131 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  TORCH_INDEX: https://download.pytorch.org/whl/cpu
+
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install "ruff>=0.6"
+      - run: ruff check .
+      - run: ruff format --check .
+
+  test:
+    name: Unit tests (${{ matrix.os }}, py${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, python: "3.11" }
+          - { os: ubuntu-latest, python: "3.12" }
+          - { os: windows-latest, python: "3.11" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install (CPU torch)
+        run: |
+          pip install torch torchvision --index-url ${{ env.TORCH_INDEX }}
+          pip install -e ".[compress,export,dev]"
+      - name: Data, loss, model, metric, export-parity and app-math tests
+        run: pytest -m "not slow" --cov=pocketvision --cov-report=xml --cov-report=term
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.11'
+        with:
+          name: coverage
+          path: coverage.xml
+
+  training:
+    name: Overfit + end-to-end pipeline (CPU)
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: |
+          pip install torch torchvision --index-url ${{ env.TORCH_INDEX }}
+          pip install -e ".[compress,export,dev]"
+      - name: Overfit 8 images + distill -> prune -> quantize -> export -> report
+        run: pytest -m slow -v
+      - name: Pipeline artifacts (CI config)
+        run: pv pipeline configs/ci.yaml runs_dir=runs-ci train.epochs=1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ci-pipeline-report
+          path: |
+            runs-ci/stages.json
+            runs-ci/report/
+            runs-ci/export/*.json
+            runs-ci/quant/*.json
+
+  litert:
+    name: LiteRT export parity (ai-edge-torch, Linux)
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install ai-edge-torch (pins a compatible torch)
+        run: |
+          pip install ai-edge-torch --extra-index-url ${{ env.TORCH_INDEX }}
+          pip install -e ".[compress,export,dev]" --extra-index-url ${{ env.TORCH_INDEX }}
+      - run: pytest tests/test_export.py -v
+
+  android:
+    name: Android (JUnit, lint, APK)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app/android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Unit tests, lint, debug APK
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-reports
+          path: |
+            app/android/app/build/reports/
+            app/android/app/build/test-results/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pocketvision-debug-apk
+          path: app/android/app/build/outputs/apk/debug/*.apk

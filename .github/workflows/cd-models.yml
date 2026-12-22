@@ -1,0 +1,57 @@
+name: "CD: APK with models"
+
+# When model files (.tflite + models.json) are attached to a release, rebuild the APK with those
+# exact models bundled (Gradle -PmodelsTag) and attach it, so every release has an installable
+# app pinned to its models. Models never live in git.
+
+on:
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag whose models to bundle"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve tag and check for models
+        id: t
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ inputs.tag || github.event.release.tag_name }}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          N=$(gh release view "$TAG" -R "${{ github.repository }}" --json assets -q '[.assets[].name | select(endswith(".tflite"))] | length')
+          echo "models=$N" >> "$GITHUB_OUTPUT"
+          echo "release $TAG has $N .tflite assets"
+      - uses: actions/checkout@v4
+        if: steps.t.outputs.models != '0'
+        with:
+          ref: ${{ steps.t.outputs.tag }}
+      - uses: actions/setup-java@v4
+        if: steps.t.outputs.models != '0'
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.t.outputs.models != '0'
+      - name: Build APK with bundled models
+        if: steps.t.outputs.models != '0'
+        working-directory: app/android
+        run: |
+          ./gradlew --no-daemon assembleRelease -PmodelsTag=${{ steps.t.outputs.tag }} -PmodelsRepo=${{ github.repository }} \
+            -PversionName=${TAG#v}
+          cp app/build/outputs/apk/release/app-release.apk "pocketvision-${{ steps.t.outputs.tag }}-with-models.apk"
+        env:
+          TAG: ${{ steps.t.outputs.tag }}
+      - name: Attach to release
+        if: steps.t.outputs.models != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ steps.t.outputs.tag }}" app/android/pocketvision-*-with-models.apk --clobber -R "${{ github.repository }}"
