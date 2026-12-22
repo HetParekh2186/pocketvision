@@ -73,9 +73,13 @@ pv pipeline configs/default.yaml
 LiteRT export uses `ai-edge-torch`, which runs on Linux and macOS. On Windows, run `pv export` in WSL
 (`pip install -e ".[litert]"`) or let CI do it. ONNX export and ONNX Runtime INT8 work everywhere.
 
-## Android app
+## Apps
 
-`app/android`: Kotlin, CameraX, LiteRT (GPU, then NNAPI, then CPU fallback), and a GLES 3 shader overlay.
+**iPhone** (`app/ios`): SwiftUI, Core ML through Vision (GPU crop and scale), and a Metal overlay. The
+Neural Engine op share is reported live via `MLComputePlan`. No Mac needed: CI builds an unsigned IPA
+and you install it from Windows with Sideloadly. See [app/ios/README.md](app/ios/README.md).
+
+**Android** (`app/android`): Kotlin, CameraX, LiteRT (GPU, then NNAPI, then CPU fallback), and a GLES 3 shader overlay.
 It shows depth, segmentation or walkable-floor overlays with a blend slider, the nearest-obstacle
 distance, a floor-ends or stairs warning, a stats overlay (fps, model and frame p50/p95, compute
 unit) and a live model switcher. Long-press the stats for benchmark mode (fixed video to per-frame CSV)
@@ -92,7 +96,8 @@ and on-device eval export. See [app/android/README.md](app/android/README.md).
 | `pocketvision/compress/` | structured pruning, INT8 simulation, layer sensitivity, QAT |
 | `pocketvision/export/` | ONNX (+ORT INT8), LiteRT, Core ML exporters, parity checks |
 | `pocketvision/bench/` | metrics, evaluation, on-device latency/CSV parsing, golden images, report charts |
-| `app/android/` | the demo and benchmark app |
+| `app/ios/` | iPhone app (Swift, Core ML, Metal) + `PocketVisionCore` Swift package |
+| `app/android/` | Android app (Kotlin, LiteRT, GLES) |
 | `tests/` | pytest suite (CI); app logic tests live in `app/android/app/src/test` |
 | `configs/` | `default.yaml` (real run), `ci.yaml` (synthetic, CPU) |
 | `docs/` | data, benchmark protocol, plan, write-up template |
@@ -101,10 +106,11 @@ and on-device eval export. See [app/android/README.md](app/android/README.md).
 
 * **CI** (every push / PR): ruff; unit + export-parity tests on Ubuntu (3.11, 3.12) and Windows;
   the overfit test and an end-to-end pipeline run on CPU with report artifacts; LiteRT export
-  parity with ai-edge-torch; Android JUnit, lint and debug APK.
-* **Release** (tag `v*`): full test suite, wheel and sdist, release APK, GitHub release.
+  parity with litert-torch; Android JUnit, lint and debug APK.
+* **iOS** (every push, macOS runner): Core ML fp32/fp16/int8 parity, `swift test`, unsigned IPA artifact.
+* **Release** (tag `v*`): full test suite, wheel and sdist, release APK and IPA, GitHub release.
 * **CD with models**: `scripts/release_models.sh vX.Y.Z` attaches the stage models to the release;
-  a workflow rebuilds the APK with exactly those models bundled and attaches it.
+  a workflow rebuilds the APK and IPA with exactly those models bundled and attaches them.
 
 ## License
 

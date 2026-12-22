@@ -24,7 +24,7 @@ can rerun them.
 | Sustained fps, thermal | 10-minute benchmark run; `pv device-csv run*.csv --chart frame_time.png` |
 | Size | file size of the exported model |
 | Peak memory | `peak_mem_overall_mb` from benchmark_model, heap columns in the CSV, Android Studio profiler |
-| Compute-unit share | `compute_unit` column; GPU delegate logs list ops that fell back to CPU |
+| Compute-unit share | iOS: `MLComputePlan` op breakdown in the stats pill + timing with each compute choice. Android: `compute_unit` column; GPU delegate logs list ops that fell back to CPU |
 
 Desktop ONNX Runtime timings are labelled `desktop-onnxruntime-cpu (proxy)` and never reported as
 phone latency.

@@ -5,7 +5,7 @@ Eight weeks at roughly 15-20 hours a week. Done = in the repo and covered by tes
 | Week | Goal | Code | Needs you |
 |---|---|---|---|
 | 1 | Setup and baselines | ✅ repo, configs, CI, loaders, 12-class mapping, teacher eval command | download NYU + ADE20K, run `pv eval-teachers` |
-| 2 | Latency first | ✅ bare app, `pv backbones` (untrained candidates to phone), teacher caching | phone over USB, LiteRT `benchmark_model` binary, run caching on GPU |
+| 2 | Latency first | ✅ bare apps (iOS + Android), `pv backbones` (untrained candidates to phone), teacher caching | phone over USB, LiteRT `benchmark_model` binary, run caching on GPU |
 | 3 | First student | ✅ distillation training, FP32 export + parity, app runs any exported model | train (GPU), re-set accuracy targets |
 | 4 | Make it good | ✅ loss options (uncertainty weighting, feature adapter), golden-image tooling, benchmark mode | tune; pick 30 golden hard cases |
 | 5 | Pruning | ✅ iterative channel pruning with budget and latency stop | run on phone each round |
@@ -28,8 +28,9 @@ Eight weeks at roughly 15-20 hours a week. Done = in the repo and covered by tes
   yet, so sensitive layers stay INT8 in `*_int8.tflite` (logged). The ONNX INT8 export honours the
   list. Next step: an `ai-edge-quantizer` recipe with per-op regex scopes.
 * The SUN RGB-D prep script is not written yet.
-* iOS / Core ML: the exporter exists (`pocketvision/export/coreml.py`) but there is no iOS app, and
-  it needs a Mac.
+* iOS: installed by sideloading with a free Apple ID (re-sign every 7 days). TestFlight would need the
+  $99/yr Apple Developer Program. Xcode Instruments is not available without a Mac, so thermal and memory
+  numbers come from the app's own CSV (`thermalState`, physical footprint).
 * Metric depth: `pv cache-teachers --metric` caches the metric-indoor teacher, but the student is
   trained on relative depth only. Until a metric head exists, the app uses one-tap calibration or
   near/medium/far bands.
