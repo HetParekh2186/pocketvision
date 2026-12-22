@@ -7,7 +7,7 @@ Kotlin + CameraX + LiteRT + OpenGL ES 3. Min SDK 29 (Android 10), target 35.
 ```bash
 cd app/android
 ./gradlew assembleDebug                         # bundles ../../runs/export/*.tflite if present
-./gradlew assembleDebug -PmodelsTag=v0.1.0 -PmodelsRepo=<you>/pocketvision   # models from a release
+./gradlew assembleDebug -PmodelsTag=v0.1.0 -PmodelsRepo=HetParekh2186/pocketvision   # models from a release
 ./gradlew testDebugUnitTest                     # obstacle / floor-edge / stats logic (JVM)
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 ```

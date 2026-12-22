@@ -1,6 +1,6 @@
 # PocketVision
 
-[![CI](https://github.com/OWNER/pocketvision/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/pocketvision/actions/workflows/ci.yml)
+[![CI](https://github.com/HetParekh2186/pocketvision/actions/workflows/ci.yml/badge.svg)](https://github.com/HetParekh2186/pocketvision/actions/workflows/ci.yml)
 
 One small neural network that runs on a phone at 30+ fps and outputs, for every camera frame,
 a **depth map** and a **12-class semantic segmentation map** (floor, wall, ceiling, door, window,

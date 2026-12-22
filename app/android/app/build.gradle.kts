@@ -74,7 +74,7 @@ val modelsDir = layout.projectDirectory.dir("src/main/assets/models")
 val syncModels by tasks.registering {
     description = "Copy or download .tflite models into assets/models"
     val tag = project.findProperty("modelsTag") as String?
-    val repo = (project.findProperty("modelsRepo") as String?) ?: "OWNER/pocketvision"
+    val repo = (project.findProperty("modelsRepo") as String?) ?: "HetParekh2186/pocketvision"
     val local = rootProject.layout.projectDirectory.dir("../../runs/export").asFile
     outputs.dir(modelsDir)
     outputs.upToDateWhen { false }
