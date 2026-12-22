@@ -14,6 +14,7 @@ data:
 
 train:
   batch_size: 12        # fits the 6 GB RTX 3060 Laptop at 256x256 with AMP
+  eval_every: 5         # a full NYU + ADE20K eval takes ~4 min, longer than an epoch
 
 export:
   formats: [onnx, coreml]

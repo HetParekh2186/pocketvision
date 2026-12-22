@@ -105,7 +105,8 @@ class Student(nn.Module):
             d = self.depth_head(feats)
             if upsample:
                 d = F.interpolate(d, size=size, mode="bilinear", align_corners=False)
-            out["depth"] = F.relu(d)
+            # softplus, not ReLU: a ReLU output dies on real data (all pixels <= 0, zero gradient).
+            out["depth"] = F.softplus(d)
         if self.seg_head is not None:
             s = self.seg_head(feats)
             if upsample:
