@@ -64,6 +64,7 @@ def test_device_summary_and_thermal(tmp_path):
     assert s["frames"] == 350 and 31 < s["fps"] < 35
     assert abs(s["frame_ms"]["p50"] - 30) < 1 and s["compute_unit"] == "GPU"
     assert s["thermal_raise_min"] is not None and s["max_thermal"] == "light"
+    assert 31 < s["pipeline_fps"] < 35
     assert s["fps_windows"]
 
 

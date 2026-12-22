@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.graphics.PixelFormat
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.Log
 import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
@@ -140,7 +141,7 @@ class MainActivity : AppCompatActivity() {
                 pre = Preprocessor(m.inputWidth, m.inputHeight)
                 obstacle.metric = "metric" in source.name
                 model = m
-                runOnUiThread { binding.status.text = ""; updateCrop() }
+                runOnUiThread { binding.status.text = ""; updateCrop(); maybeRunFromIntent() }
             } catch (e: Exception) {
                 runOnUiThread { binding.status.text = getString(R.string.model_failed, source.name, e.message) }
             }
@@ -216,6 +217,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val statsTicker = object : Runnable {
+        private var ticks = 0
+
         override fun run() {
             val m = model
             binding.stats.text = String.format(
@@ -245,8 +248,34 @@ class MainActivity : AppCompatActivity() {
                 FloorWarning.NO_FLOOR -> getString(R.string.warn_no_floor)
                 FloorWarning.NONE -> ""
             }
+            if (++ticks % 8 == 0) { // every 2 s, for headless runs: adb logcat -s PocketVisionStats
+                Log.d("PocketVisionStats", binding.stats.text.toString().replace("\n", " | ") + " | dist " + binding.distance.text + " | warn " + warn)
+            }
             binding.root.postDelayed(this, 250)
         }
+    }
+
+    private var intentHandled = false
+
+    /**
+     * Scriptable benchmark for the protocol (no touching the phone between runs):
+     *   adb shell am start -n dev.pocketvision/.ui.MainActivity --ei benchmark 1050 [--es model final_int8]
+     *   adb shell am start -n dev.pocketvision/.ui.MainActivity --ez eval_export true
+     */
+    private fun maybeRunFromIntent() {
+        if (intentHandled) return
+        val wanted = intent.getStringExtra("model")
+        if (wanted != null) {
+            val idx = models.indexOfFirst { it.name == wanted }
+            if (idx >= 0 && idx != binding.modelPicker.selectedItemPosition) {
+                binding.modelPicker.setSelection(idx) // reloads, then calls back here
+                return
+            }
+        }
+        intentHandled = true
+        val frames = intent.getIntExtra("benchmark", 0)
+        if (frames > 0) runBenchmark(frames)
+        if (intent.getBooleanExtra("eval_export", false)) runEvalExport()
     }
 
     private fun showToolsMenu() {
@@ -280,8 +309,10 @@ class MainActivity : AppCompatActivity() {
                     runOnUiThread { binding.status.text = getString(R.string.bench_progress, done, total) }
                 }
                 val out = runner.run(frames)
+                Log.i("PocketVisionBench", "DONE ${out.absolutePath}")
                 runOnUiThread { binding.status.text = getString(R.string.bench_done, out.absolutePath) }
             } catch (e: Exception) {
+                Log.e("PocketVisionBench", "FAILED ${e.message}")
                 runOnUiThread { binding.status.text = e.message }
             } finally {
                 benchmarking = false
@@ -295,6 +326,7 @@ class MainActivity : AppCompatActivity() {
             benchmarking = true
             try {
                 val out = EvalExporter(this, m).run { i, n -> runOnUiThread { binding.status.text = "eval $i/$n" } }
+                Log.i("PocketVisionBench", "DONE ${out.absolutePath}")
                 runOnUiThread { binding.status.text = getString(R.string.bench_done, out.absolutePath) }
             } catch (e: Exception) {
                 runOnUiThread { binding.status.text = e.message }

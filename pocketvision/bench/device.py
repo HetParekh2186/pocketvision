@@ -50,8 +50,11 @@ def summarize_run(cols: dict, warmup: int = WARMUP_FRAMES) -> dict:
         "duration_s": float(duration_s),
         "model_ms": percentiles(cols["model_ms"][sl]),
         "frame_ms": percentiles(cols["frame_ms"][sl]),
+        # Wall-clock fps. In benchmark mode this includes video decode, which the live camera
+        # path does not have, so pipeline_fps (from frame time) is the number to compare to 30.
         "fps": float((len(t) - 1) / duration_s) if duration_s and duration_s > 0 else float("nan"),
     }
+    out["pipeline_fps"] = float(1000.0 / out["frame_ms"]["mean"]) if out["frame_ms"]["n"] else float("nan")
     for k in ("preprocess_ms", "postprocess_ms"):
         if k in cols:
             out[k] = percentiles(cols[k][sl])

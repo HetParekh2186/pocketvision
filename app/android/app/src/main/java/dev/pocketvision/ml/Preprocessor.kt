@@ -60,10 +60,21 @@ class Preprocessor(private val outW: Int, private val outH: Int) {
         }
     }
 
-    /** [rgba] is the camera plane (4 bytes/pixel, rowStride bytes per row). */
+    private var plane = ByteArray(0)
+    private val pixels = FloatArray(outW * outH * 3)
+
+    /**
+     * [rgba] is the camera plane (4 bytes/pixel, rowStride bytes per row). One bulk copy out of the
+     * direct buffer, array math, one bulk put: per-element ByteBuffer access is ~50x slower.
+     */
     fun process(rgba: ByteBuffer, w: Int, h: Int, rowStride: Int, rotationDegrees: Int, out: ByteBuffer) {
         prepare(w, h, rowStride, rotationDegrees)
-        out.rewind()
+        val n = minOf(rgba.capacity(), rowStride * h)
+        if (plane.size < n) plane = ByteArray(n)
+        rgba.rewind()
+        rgba.get(plane, 0, n)
+        val src = plane
+        var o = 0
         for (i in 0 until outW * outH) {
             val a = y0[i] * rowStride + x0[i] * 4
             val b = y0[i] * rowStride + x1[i] * 4
@@ -72,11 +83,13 @@ class Preprocessor(private val outW: Int, private val outH: Int) {
             val wx = fx[i]
             val wy = fy[i]
             for (k in 0 until 3) {
-                val top = (rgba.get(a + k).toInt() and 0xFF) * (1 - wx) + (rgba.get(b + k).toInt() and 0xFF) * wx
-                val bot = (rgba.get(c + k).toInt() and 0xFF) * (1 - wx) + (rgba.get(d + k).toInt() and 0xFF) * wx
-                out.putFloat(top * (1 - wy) + bot * wy)
+                val top = (src[a + k].toInt() and 0xFF) * (1 - wx) + (src[b + k].toInt() and 0xFF) * wx
+                val bot = (src[c + k].toInt() and 0xFF) * (1 - wx) + (src[d + k].toInt() and 0xFF) * wx
+                pixels[o++] = top * (1 - wy) + bot * wy
             }
         }
+        out.rewind()
+        out.asFloatBuffer().put(pixels)
         out.rewind()
     }
 }
