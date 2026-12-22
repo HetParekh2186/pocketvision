@@ -80,3 +80,24 @@ def test_litert_int8_with_float_fallback(tmp_path):
     assert int8.stat().st_size < 0.6 * fp32.stat().st_size
     rep = compare(reference_predictor(m), tflite_predictor(int8), _images())
     assert rep.seg_pixel_agreement > 0.5
+
+
+coreml_missing = importlib.util.find_spec("coremltools") is None
+
+
+@pytest.mark.skipif(
+    coreml_missing or __import__("platform").system() != "Darwin", reason="Core ML predictions need macOS"
+)
+@pytest.mark.parametrize("variant", ["fp32", "fp16", "int8"])
+def test_coreml_parity(tmp_path, variant):
+    from pocketvision.data.transforms import denormalize
+    from pocketvision.export.coreml import coreml_predictor, export_coreml
+
+    m = _model()
+    calib = [(denormalize(x) * 255).clamp(0, 255) for x in _images(6)]
+    path = export_coreml(m, tmp_path / f"m_{variant}.mlpackage", (64, 64), variant, calib=calib)
+    rep = compare(reference_predictor(m), coreml_predictor(path, "CPU_ONLY"), _images())
+    if variant == "fp32":
+        assert rep.passed, rep
+    else:
+        assert rep.seg_pixel_agreement > (0.95 if variant == "fp16" else 0.5), rep

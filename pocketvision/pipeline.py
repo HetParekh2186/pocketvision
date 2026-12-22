@@ -322,13 +322,21 @@ def stage_export(cfg: dict, ckpt_path: str | Path, tag: str | None = None) -> di
             results["tflite"] = f"skipped: {err}"
     if "coreml" in e["formats"]:
         try:
+            import platform
+
             from pocketvision.export.coreml import coreml_predictor, export_coreml
 
             for variant in ("fp16", "int8"):
-                p = export_coreml(
-                    model, out_dir / f"{tag}_{variant}.mlpackage", size, variant, calib=raw_calib
-                )
-                finish(f"coreml-{variant}", p, coreml_predictor(p), variant == "fp16")
+                p = export_coreml(model, out_dir / f"{tag}_{variant}.mlpackage", size, variant, calib=raw_calib,
+                                  seg_output=e["seg_output"], upsample=e["upsample"], fp16_layers=fp16_layers)  # fmt: skip
+                if platform.system() == "Darwin":  # Core ML predictions only run on macOS
+                    finish(f"coreml-{variant}", p, coreml_predictor(p), variant == "fp16")
+                else:
+                    results[f"{tag}-coreml-{variant}"] = {
+                        "file": str(p),
+                        "size_mb": file_size_mb(p),
+                        "parity": "needs macOS",
+                    }
         except (ImportError, RuntimeError) as err:
             log.warning("Core ML export skipped: %s", err)
     (out_dir / f"{tag}_export.json").write_text(json.dumps(results, indent=2, default=str), encoding="utf-8")
@@ -338,7 +346,9 @@ def stage_export(cfg: dict, ckpt_path: str | Path, tag: str | None = None) -> di
 
 def _write_manifest(out_dir: Path, cfg: dict) -> None:
     """models.json: what the app downloads by release tag (see app/android README)."""
-    files = sorted(p.name for p in out_dir.glob("*.tflite"))
+    files = sorted(p.name for p in out_dir.glob("*.tflite")) + sorted(
+        p.name for p in out_dir.glob("*.mlpackage")
+    )
     manifest = {"input": {"height": cfg["data"]["size"][0], "width": cfg["data"]["size"][1], "layout": "NHWC", "range": [0, 255]},
                 "outputs": {"depth": "relative disparity, stride 4" if not cfg["export"]["upsample"] else "relative disparity",
                             "seg": cfg["export"]["seg_output"]},
