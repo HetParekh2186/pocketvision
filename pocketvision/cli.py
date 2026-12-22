@@ -82,6 +82,13 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("csvs", nargs="+")
     sp.add_argument("--baseline", help="previous summary json for the 10%% p95 regression gate")
     sp.add_argument("--chart", help="write the frame-time-over-run chart here")
+    sp = add("push-eval", "stage eval images at model size and adb push them to the app")
+    sp.add_argument("--set", dest="set_key", default="nyu")
+    sp.add_argument("--limit", type=int)
+    sp.add_argument("--no-push", action="store_true")
+    sp = add("device-eval", "score outputs exported by the app's on-device eval")
+    sp.add_argument("outputs")
+    sp.add_argument("--set", dest="set_key", default="nyu")
     sp = add("golden", "golden-image regression")
     sp.add_argument("--ckpt", required=True)
     sp.add_argument("--dir", default="golden")
@@ -195,6 +202,20 @@ def main(argv: list[str] | None = None) -> int:
         _print(s)
         if args.baseline and not s["regression"]["passed"]:
             return 1
+    elif args.cmd == "push-eval":
+        from pocketvision.bench.device_eval import push, stage_eval_images
+        from pocketvision.pipeline import runs
+
+        cfg = _cfg(args)
+        staged = runs(cfg) / "device_eval" / f"staged_{args.set_key}"
+        ids = stage_eval_images(cfg, args.set_key, staged, args.limit)
+        if not args.no_push:
+            push(staged)
+        print(f"staged {len(ids)} images in {staged}")
+    elif args.cmd == "device-eval":
+        from pocketvision.bench.device_eval import score_device_outputs
+
+        _print(score_device_outputs(_cfg(args), args.set_key, args.outputs))
     elif args.cmd == "golden":
         from pocketvision.bench.evaluate import torch_predictor
         from pocketvision.bench.golden import check_golden, update_golden
