@@ -101,6 +101,8 @@ jobs:
         run: |
           pip install litert-torch --extra-index-url ${{ env.TORCH_INDEX }}
           pip install -e ".[compress,export,dev]" --extra-index-url ${{ env.TORCH_INDEX }}
+          # timm can pull a PyPI torchvision built for a different torch: match it to the CPU torch
+          pip install --force-reinstall --no-deps torchvision --index-url ${{ env.TORCH_INDEX }}
       - run: pytest tests/test_export.py -v
 
   android:
