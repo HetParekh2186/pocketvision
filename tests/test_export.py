@@ -11,7 +11,9 @@ from pocketvision.models.student import Student, StudentConfig
 
 pytestmark = pytest.mark.export
 onnx_missing = importlib.util.find_spec("onnxruntime") is None
-litert_missing = importlib.util.find_spec("ai_edge_torch") is None
+litert_missing = (
+    importlib.util.find_spec("litert_torch") is None and importlib.util.find_spec("ai_edge_torch") is None
+)
 
 
 def _model():
@@ -55,7 +57,7 @@ def test_onnx_int8_runs_and_stays_close(tmp_path):
     assert rep.seg_pixel_agreement > 0.5  # untrained tiny model; real budget is checked on eval sets
 
 
-@pytest.mark.skipif(litert_missing, reason="ai-edge-torch not installed (Linux only)")
+@pytest.mark.skipif(litert_missing, reason="litert-torch not installed (Linux/macOS)")
 def test_litert_fp32_parity(tmp_path):
     from pocketvision.export.litert import export_litert, tflite_predictor
 
@@ -63,3 +65,18 @@ def test_litert_fp32_parity(tmp_path):
     path = export_litert(m, tmp_path / "m.tflite", (64, 64), variant="fp32")
     rep = compare(reference_predictor(m), tflite_predictor(path), _images())
     assert rep.passed, rep
+
+
+@pytest.mark.skipif(litert_missing, reason="litert-torch not installed (Linux/macOS)")
+def test_litert_int8_with_float_fallback(tmp_path):
+    from pocketvision.data.transforms import denormalize
+    from pocketvision.export.litert import export_litert, tflite_predictor
+
+    m = _model()
+    calib = [(denormalize(x) * 255).clamp(0, 255) for x in _images(6)]
+    fp32 = export_litert(m, tmp_path / "m.tflite", (64, 64), variant="fp32")
+    int8 = export_litert(m, tmp_path / "m_int8.tflite", (64, 64), variant="int8", calib=calib,
+                         fp16_layers=["backbone.conv_stem"])  # fmt: skip
+    assert int8.stat().st_size < 0.6 * fp32.stat().st_size
+    rep = compare(reference_predictor(m), tflite_predictor(int8), _images())
+    assert rep.seg_pixel_agreement > 0.5

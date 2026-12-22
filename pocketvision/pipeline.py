@@ -307,8 +307,15 @@ def stage_export(cfg: dict, ckpt_path: str | Path, tag: str | None = None) -> di
             from pocketvision.export.litert import export_litert, tflite_predictor
 
             for variant in ("fp32", "fp16", "int8"):
-                p = export_litert(model, out_dir / f"{tag}_{variant}.tflite", size, variant, calib=raw_calib,
-                                  fp16_layers=fp16_layers, seg_output=e["seg_output"], upsample=e["upsample"])  # fmt: skip
+                try:
+                    p = export_litert(model, out_dir / f"{tag}_{variant}.tflite", size, variant, calib=raw_calib,
+                                      fp16_layers=fp16_layers, seg_output=e["seg_output"], upsample=e["upsample"])  # fmt: skip
+                except RuntimeError as err:
+                    if variant == "fp32":
+                        raise
+                    log.warning("LiteRT %s skipped: %s", variant, str(err).splitlines()[0])
+                    results[f"{tag}-tflite-{variant}"] = f"skipped: {err}"
+                    continue
                 finish(f"tflite-{variant}", p, tflite_predictor(p), variant == "fp32")
         except RuntimeError as err:
             log.warning("LiteRT export skipped: %s", str(err).splitlines()[0])

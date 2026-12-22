@@ -2,6 +2,7 @@ package dev.pocketvision.ml
 
 import android.content.Context
 import android.util.Log
+import org.tensorflow.lite.DataType
 import org.tensorflow.lite.Interpreter
 import org.tensorflow.lite.gpu.CompatibilityList
 import org.tensorflow.lite.gpu.GpuDelegate
@@ -44,6 +45,26 @@ class PerceptionModel(context: Context, val source: ModelSource, preferred: Comp
     private val segBuf: ByteBuffer
     private val depthIndex: Int
     private val segIndex: Int
+    private val depthQ: Quant
+    private val inputs: Array<Any>
+    private val outputs: HashMap<Int, Any>
+    private val segQ: Quant
+
+    /** Output tensor element type + affine dequantisation (float outputs: identity). */
+    private class Quant(val type: DataType, val scale: Float, val zero: Int) {
+        val bytes = if (type == DataType.FLOAT32) 4 else 1
+        fun read(buf: ByteBuffer, i: Int): Float = when (type) {
+            DataType.FLOAT32 -> buf.getFloat(4 * i)
+            DataType.UINT8 -> ((buf.get(i).toInt() and 0xFF) - zero) * scale
+            else -> (buf.get(i).toInt() - zero) * scale
+        }
+        companion object {
+            fun of(t: DataType, scale: Float, zero: Int): Quant {
+                require(t == DataType.FLOAT32 || t == DataType.INT8 || t == DataType.UINT8) { "unsupported output type $t" }
+                return Quant(t, if (scale == 0f) 1f else scale, zero)
+            }
+        }
+    }
 
     init {
         val buffer = load(context, source)
@@ -63,10 +84,17 @@ class PerceptionModel(context: Context, val source: ModelSource, preferred: Comp
         outWidth = outShape[2]
         val segChannels = interpreter.getOutputTensor(segIndex).shape().last()
         require(segChannels == 1) { "app expects the argmax seg export (export.seg_output=argmax), got $segChannels channels" }
-        depthBuf = ByteBuffer.allocateDirect(4 * outHeight * outWidth).order(ByteOrder.nativeOrder())
-        segBuf = ByteBuffer.allocateDirect(4 * outHeight * outWidth).order(ByteOrder.nativeOrder())
+        // INT8 exports can quantise output tensors as well: read raw and dequantise.
+        val dT = interpreter.getOutputTensor(depthIndex)
+        val sT = interpreter.getOutputTensor(segIndex)
+        depthQ = Quant.of(dT.dataType(), dT.quantizationParams().scale, dT.quantizationParams().zeroPoint)
+        segQ = Quant.of(sT.dataType(), sT.quantizationParams().scale, sT.quantizationParams().zeroPoint)
+        depthBuf = ByteBuffer.allocateDirect(depthQ.bytes * outHeight * outWidth).order(ByteOrder.nativeOrder())
+        segBuf = ByteBuffer.allocateDirect(segQ.bytes * outHeight * outWidth).order(ByteOrder.nativeOrder())
         depth = FloatArray(outHeight * outWidth)
         segIds = ByteArray(outHeight * outWidth)
+        inputs = arrayOf(input)
+        outputs = hashMapOf(depthIndex to depthBuf, segIndex to segBuf)
         Log.i(TAG, "loaded ${source.name} on ${unit.label}: in ${inputWidth}x$inputHeight out ${outWidth}x$outHeight")
     }
 
@@ -103,15 +131,9 @@ class PerceptionModel(context: Context, val source: ModelSource, preferred: Comp
         input.rewind()
         depthBuf.rewind()
         segBuf.rewind()
-        val outputs = HashMap<Int, Any>(2)
-        outputs[depthIndex] = depthBuf
-        outputs[segIndex] = segBuf
-        interpreter.runForMultipleInputsOutputs(arrayOf<Any>(input), outputs)
-        depthBuf.rewind()
-        depthBuf.asFloatBuffer().get(depth)
-        segBuf.rewind()
-        val fb = segBuf.asFloatBuffer()
-        for (i in segIds.indices) segIds[i] = fb.get(i).toInt().toByte()
+        interpreter.runForMultipleInputsOutputs(inputs, outputs)
+        for (i in depth.indices) depth[i] = depthQ.read(depthBuf, i)
+        for (i in segIds.indices) segIds[i] = (segQ.read(segBuf, i) + 0.5f).toInt().toByte()
     }
 
     override fun close() {
