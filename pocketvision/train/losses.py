@@ -15,7 +15,7 @@ from pocketvision.data.labels import IGNORE_INDEX
 
 
 def align_scale_shift(
-    pred: torch.Tensor, target: torch.Tensor, mask: torch.Tensor, eps: float = 1e-6
+    pred: torch.Tensor, target: torch.Tensor, mask: torch.Tensor, eps: float = 1e-5
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Per-image least squares: argmin_{s,t} sum mask * (s*pred + t - target)^2.
 
@@ -29,9 +29,12 @@ def align_scale_shift(
     b0 = (m * pred * target).sum((1, 2, 3))
     b1 = (m * target).sum((1, 2, 3))
     det = a00 * a11 - a01 * a01
-    ok = det.abs() > eps
+    # Relative test: with a (near-)constant prediction the 2x2 system is singular, and float
+    # cancellation leaves det tiny-but-nonzero, which would give a wild scale. Fall back to scale-only.
+    ok = det > eps * (a00 * a11).clamp(min=1e-12)
     det_safe = torch.where(ok, det, torch.ones_like(det))
-    s = torch.where(ok, (a11 * b0 - a01 * b1) / det_safe, torch.ones_like(det))
+    s_scale_only = torch.where(a00 > 0, b0 / a00.clamp(min=1e-12), torch.ones_like(a00))
+    s = torch.where(ok, (a11 * b0 - a01 * b1) / det_safe, s_scale_only)
     t = torch.where(ok, (-a01 * b0 + a00 * b1) / det_safe, torch.zeros_like(det))
     return s.view(-1, 1, 1, 1), t.view(-1, 1, 1, 1)
 

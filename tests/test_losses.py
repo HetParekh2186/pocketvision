@@ -58,3 +58,11 @@ def test_distill_loss_runs_on_mixed_batch():
     loss.backward()
     assert torch.isfinite(loss) and {"ssi", "grad", "ce", "kl", "total"} <= logs.keys()
     assert out["depth"].grad is not None and out["seg"].grad is not None
+
+
+def test_alignment_degenerate_constant_prediction_is_stable():
+    # Constant prediction: the 2x2 normal equations are singular. Must not return a wild scale.
+    target = torch.full((3, 1, 40, 50), 0.25) + torch.arange(3).view(3, 1, 1, 1) * 0.1
+    pred = target.clone()
+    s, t = align_scale_shift(pred, target, torch.ones_like(target, dtype=torch.bool))
+    assert torch.allclose(s * pred + t, target, atol=1e-5)
