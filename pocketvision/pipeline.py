@@ -312,7 +312,7 @@ def stage_quantize(cfg: dict, ckpt_path: str | Path) -> Path:
 
 # ---------------------------------------------------------------- stage 5
 def stage_export(cfg: dict, ckpt_path: str | Path, tag: str | None = None) -> dict:
-    from pocketvision.export.parity import compare, reference_predictor
+    from pocketvision.export.parity import FP16_MAX_REL_ERR, MAX_REL_ERR, compare, reference_predictor
 
     e = cfg["export"]
     ck = load_checkpoint(ckpt_path)
@@ -330,7 +330,8 @@ def stage_export(cfg: dict, ckpt_path: str | Path, tag: str | None = None) -> di
     results: dict = {}
 
     def finish(name: str, path: Path, predict, budget_check: bool) -> None:
-        parity = compare(ref, predict, images)
+        tol = FP16_MAX_REL_ERR if "fp16" in name else MAX_REL_ERR
+        parity = compare(ref, predict, images, max_rel_err=tol)
         summ = summarize(evaluate_predictor(predict, cfg, limit=limit))
         stage = f"{tag}-{name}"
         results[stage] = {

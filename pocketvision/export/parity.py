@@ -7,6 +7,11 @@ frame's depth range. The gate uses the percentile, not the max: over ~6.5M pixel
 rounding at a sharp depth edge always leaves a few outliers (Core ML FP16 on v0.1.0: max 4.5%,
 mean 0.3%, seg 99.6%), and one pixel should not decide whether the model is drifted. The max
 is still reported.
+
+FP16 exports get FP16_MAX_REL_ERR instead. On v0.1.0, Core ML FP16 (CI macOS runner) reached a
+worst-image p99 of 3.5% with 99.6% seg agreement, while PyTorch FP16 on CUDA, which
+accumulates convolutions in FP32, stayed at 0.84%. Core ML's FP16 kernels accumulate in lower
+precision. Real conversion bugs look nothing like this: the broken INT8 model scores 64% / 81%.
 """
 
 from __future__ import annotations
@@ -16,6 +21,9 @@ from dataclasses import asdict, dataclass
 import torch
 
 from pocketvision.models.student import DeployWrapper
+
+MAX_REL_ERR = 0.02  # FP32 / FP32-accumulating exports
+FP16_MAX_REL_ERR = 0.05  # FP16-accumulating backends (Core ML FP16); see module docstring
 
 
 @dataclass
@@ -49,7 +57,7 @@ def reference_predictor(model: torch.nn.Module, seg_output: str = "argmax", upsa
 
 @torch.no_grad()
 def compare(ref_predict, test_predict, images: list[torch.Tensor], min_agreement: float = 0.99,
-            max_rel_err: float = 0.02) -> ParityReport:  # fmt: skip
+            max_rel_err: float = MAX_REL_ERR) -> ParityReport:  # fmt: skip
     max_abs, max_rel, p99_rel, mean_abs, agree, n = 0.0, 0.0, 0.0, 0.0, 0.0, 0
     for x in images:
         a, b = ref_predict(x), test_predict(x)
