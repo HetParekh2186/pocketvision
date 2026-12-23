@@ -31,10 +31,11 @@ permissions:
 jobs:
   ios:
     runs-on: macos-15
+    timeout-minutes: 60
     steps:
+      # Code comes from the ref the workflow runs on (current tools, current parity gate);
+      # only the models come from the release. A release fired from a tag runs on that tag anyway.
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.release_tag || github.ref }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
