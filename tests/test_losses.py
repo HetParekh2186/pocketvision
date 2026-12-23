@@ -91,5 +91,17 @@ def test_anchor_pins_scale_and_sign():
     mask = torch.ones_like(target, dtype=torch.bool)
     good = normalize_target(target, mask)
     assert anchor_loss(good, target, mask) < 1e-5
-    assert ssi_loss(-3 * good + 7, target, mask) < 1e-4  # invariant terms cannot tell
-    assert anchor_loss(-3 * good + 7, target, mask) > 1.0  # the anchor can
+    assert ssi_loss(3 * good + 7, target, mask) < 1e-4  # invariant terms cannot tell
+    assert anchor_loss(3 * good + 7, target, mask) > 1.0  # the anchor can
+    assert ssi_loss(-good, target, mask) > 1.0  # but a flipped (far = near) prediction is penalized
+
+
+def test_depth_loss_has_no_shrink_escape():
+    # A near-constant prediction must score like a bad prediction, not get a free pass.
+    torch.manual_seed(0)
+    target = torch.rand(2, 1, 16, 16) + 0.1
+    mask = torch.ones_like(target, dtype=torch.bool)
+    tiny = 1e-4 * torch.rand_like(target)
+    pred = tiny.clone().requires_grad_()
+    ssi_loss(pred, target, mask).backward()
+    assert pred.grad.abs().mean() > 1.0  # gradient grows, not vanishes, as the output shrinks

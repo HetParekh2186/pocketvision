@@ -54,14 +54,16 @@ def normalize_target(target: torch.Tensor, mask: torch.Tensor, eps: float = 1e-6
 
 
 def ssi_loss(pred: torch.Tensor, target: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
-    """Scale-and-shift-invariant MAE (MiDaS-style), averaged over images with any valid pixel.
+    """Affine-invariant MAE (MiDaS / Depth Anything), averaged over images with any valid pixel.
 
-    The target is normalized per image first, so the loss is unitless.
+    Prediction and target are each normalized per image (median, mean abs deviation) and compared.
+    Not least-squares alignment: that admits a degenerate s -> 0 fit whose gradient also scales
+    with s, and on real data depth sank into it (SSI ~0.9, raw output ~0). A normalized prediction
+    always has unit spread, so there is no such escape.
     """
     target = normalize_target(target, mask)
-    s, t = align_scale_shift(pred, target, mask)
     m = mask.float()
-    err = (s * pred + t - target).abs() * m
+    err = (normalize_target(pred, mask) - target).abs() * m
     n = m.sum((1, 2, 3))
     has = n > 0
     if not has.any():
@@ -89,15 +91,12 @@ def anchor_loss(pred: torch.Tensor, target: torch.Tensor, mask: torch.Tensor) ->
 def gradient_matching_loss(
     pred: torch.Tensor, target: torch.Tensor, mask: torch.Tensor, scales: int = 4
 ) -> torch.Tensor:
-    """Multi-scale gradient matching on the aligned residual (sharp, correctly placed edges).
+    """Multi-scale gradient matching on the normalized residual (sharp, correctly placed edges).
 
-    The alignment is solved on a detached prediction. With gradients through s, the cheapest
-    way to remove high-frequency residual is s -> 0 (prediction ignored), a collapse the SSI
-    term cannot escape because its gradient also scales with s. Regression-tested.
+    Same per-image normalization as ssi_loss (no least-squares scale, which let this term buy a
+    smaller residual by ignoring the prediction).
     """
-    target = normalize_target(target, mask)
-    s, t = align_scale_shift(pred.detach(), target, mask)
-    residual = (s * pred + t - target) * mask.float()
+    residual = (normalize_target(pred, mask) - normalize_target(target, mask)) * mask.float()
     m = mask.float()
     total = pred.sum() * 0.0
     for k in range(scales):

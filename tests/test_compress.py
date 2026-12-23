@@ -20,6 +20,15 @@ def test_prune_reduces_params_and_keeps_output_shapes():
     assert macs > 0 and params == count_params(p)
 
 
+def test_taylor_prune_uses_gradients():
+    m = _model()
+    x = torch.randn(2, 3, 64, 64)
+    p = prune_once(m, (64, 64), ratio=0.3, loss_fn=lambda mm: sum(v.square().mean() for v in mm(x).values()))
+    assert count_params(p) < 0.85 * count_params(m)
+    assert all(q.grad is None for q in p.parameters())
+    assert p(x)["seg"].shape == (2, 12, 64, 64)
+
+
 def test_run_pruning_stops_on_budget(ci_cfg):
     cfg = dict(ci_cfg)
     cfg["prune"] = dict(cfg["prune"], rounds=3, ratio_per_round=0.2, max_miou_drop=3.0, max_absrel_rise=0.01)

@@ -181,6 +181,40 @@ def _headline(summary: dict) -> dict:
 
 
 # ---------------------------------------------------------------- stage 3
+def _taylor_loss_fn(cfg: dict, n_batches: int = 4):
+    """Distillation loss over a fixed handful of training batches, for Taylor channel importance.
+
+    Runs on CPU in eval mode (BN statistics frozen), like the pruner's own dependency tracing.
+    Returns None when there is no training data, which falls back to magnitude importance.
+    """
+    from torch.utils.data import DataLoader
+
+    from pocketvision.data.datasets import collate
+    from pocketvision.train.trainer import build_loss, build_train_set
+
+    try:
+        ds = build_train_set(cfg)
+    except (RuntimeError, FileNotFoundError, KeyError) as e:
+        log.warning("no training data for Taylor importance (%s): using magnitude", e)
+        return None
+    if len(ds) == 0:
+        return None
+    gen = torch.Generator().manual_seed(0)
+    loader = DataLoader(ds, batch_size=8, shuffle=True, generator=gen, collate_fn=collate, num_workers=0)
+    batches = [b for _, b in zip(range(n_batches), loader, strict=False)]
+    criterion = build_loss(cfg)
+
+    def loss_fn(model):
+        model.cpu()
+        total = 0.0
+        for b in batches:
+            loss, _ = criterion(model(b["image"]), b)
+            total = total + loss
+        return total / len(batches)
+
+    return loss_fn
+
+
 def stage_prune(cfg: dict, ckpt_path: str | Path) -> Path:
     from pocketvision.compress.prune import run_pruning
     from pocketvision.train.trainer import train
@@ -205,7 +239,7 @@ def stage_prune(cfg: dict, ckpt_path: str | Path) -> Path:
         lat = latency_for(cfg, "_none_", p)
         return lat["p50"] if lat else None
 
-    records = run_pruning(cfg, student, baseline, finetune, evaluate, latency)
+    records = run_pruning(cfg, student, baseline, finetune, evaluate, latency, loss_fn=_taylor_loss_fn(cfg))
     best = student
     for rec in records:
         m = rec.pop("model")
