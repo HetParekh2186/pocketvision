@@ -4,6 +4,11 @@ name: "CD: APK with models"
 # exact models bundled (Gradle -PmodelsTag) and attach it, so every release has an installable
 # app pinned to its models. Models never live in git.
 
+# Every asset upload counts as an edit; group by tag so only the latest build per release survives.
+concurrency:
+  group: cd-models-${{ inputs.tag || github.event.release.tag_name }}
+  cancel-in-progress: true
+
 on:
   release:
     types: [published, edited]
@@ -32,9 +37,11 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           N=$(gh release view "$TAG" -R "${{ github.repository }}" --json assets -q '[.assets[].name | select(endswith(".tflite"))] | length')
           M=$(gh release view "$TAG" -R "${{ github.repository }}" --json assets -q '[.assets[].name | select(endswith(".mlpackage.zip"))] | length')
+          # No Core ML yet but a checkpoint is attached: the iOS workflow exports it on macOS.
+          C=$(gh release view "$TAG" -R "${{ github.repository }}" --json assets -q '[.assets[].name | select(. == "final.pt")] | length')
           echo "models=$N" >> "$GITHUB_OUTPUT"
-          echo "coreml=$M" >> "$GITHUB_OUTPUT"
-          echo "release $TAG has $N .tflite and $M Core ML assets"
+          echo "coreml=$((M + C))" >> "$GITHUB_OUTPUT"
+          echo "release $TAG has $N .tflite, $M Core ML and $C checkpoint assets"
       - uses: actions/checkout@v4
         if: steps.t.outputs.models != '0'
         with:
