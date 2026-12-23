@@ -101,3 +101,18 @@ def test_coreml_parity(tmp_path, variant):
         assert rep.passed, rep
     else:
         assert rep.seg_pixel_agreement > (0.95 if variant == "fp16" else 0.5), rep
+
+
+def test_parity_gate_ignores_isolated_outlier_pixels():
+    from pocketvision.export.parity import compare
+
+    x = [torch.zeros(1, 3, 32, 32)]
+    depth = torch.linspace(0, 1, 32 * 32).reshape(1, 32, 32)
+    seg = torch.zeros(1, 32, 32, dtype=torch.long)
+    spiky = depth.clone()
+    spiky[0, 0, 0] += 0.2  # one pixel off by 20% of the range
+    ref = lambda _: {"depth": depth, "seg": seg}  # noqa: E731
+    rep = compare(ref, lambda _: {"depth": spiky, "seg": seg}, x)
+    assert rep.passed and rep.depth_max_rel_err > 0.19 and rep.depth_p99_rel_err < 1e-6
+    drift = lambda _: {"depth": depth * 1.1, "seg": seg}  # noqa: E731
+    assert not compare(ref, drift, x).passed
