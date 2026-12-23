@@ -76,7 +76,17 @@ jobs:
             (cd runs-rel/export && for p in *.mlpackage; do zip -qry "$GITHUB_WORKSPACE/dl/$p.zip" "$p"; done)
             gh release upload "${{ inputs.release_tag }}" dl/*.mlpackage.zip runs-rel/export/final_export.json --clobber -R "${{ github.repository }}"
           fi
-          for z in dl/*.mlpackage.zip; do unzip -q "$z" -d app/ios/Models/; done
+          # Bundle only variants that passed parity (the app prefers int8, so a drifted int8 must not ship).
+          [ -f runs-rel/export/final_export.json ] || gh release download "${{ inputs.release_tag }}" -R "${{ github.repository }}" -p final_export.json -O runs-rel-export.json
+          REPORT=$(ls runs-rel/export/final_export.json runs-rel-export.json 2>/dev/null | head -1)
+          for z in dl/*.mlpackage.zip; do
+            v=$(basename "$z" .mlpackage.zip); v=${v##*_}
+            if python -c "import json,sys; r=json.load(open('$REPORT')); p=next((x for k,x in r.items() if k.endswith('coreml-$v')), {}).get('parity', {}); sys.exit(0 if isinstance(p, dict) and p.get('passed') else 1)"; then
+              unzip -q "$z" -d app/ios/Models/
+            else
+              echo "::warning::not bundling $(basename "$z"): Core ML $v parity failed"
+            fi
+          done
       - run: ls -la app/ios/Models/
 
       - name: Swift core tests
