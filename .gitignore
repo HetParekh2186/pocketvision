@@ -54,3 +54,4 @@ golden/*.jpg
 golden/*.png
 golden/expected/
 downloads/
+runs-old/
