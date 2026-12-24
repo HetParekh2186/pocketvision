@@ -121,6 +121,8 @@ def test_parity_gate_ignores_isolated_outlier_pixels():
 def test_onnx_node_module_rebuilds_pytorch_names():
     from pocketvision.export.onnx_export import onnx_node_module
 
-    assert onnx_node_module("/model/backbone/blocks.0/blocks.0.0/conv_dw/Conv") == "backbone.blocks.0.0.conv_dw"
+    assert (
+        onnx_node_module("/model/backbone/blocks.0/blocks.0.0/conv_dw/Conv") == "backbone.blocks.0.0.conv_dw"
+    )
     assert onnx_node_module("/model/backbone/conv_stem/Conv") == "backbone.conv_stem"
     assert onnx_node_module("/model/depth_head/head/Conv") == "depth_head.head"

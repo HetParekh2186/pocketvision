@@ -67,6 +67,9 @@ def onnx_predictor(path: str | Path):
     return predict
 
 
+MAX_CALIB_IMAGES = 200  # 500 at 256x256 exhausts 16 GB during percentile calibration
+
+
 def quantize_onnx_int8(fp32_path: str | Path, out_path: str | Path, calib_images: Iterable[np.ndarray],
                        keep_float: Iterable[str] = ()) -> Path:  # fmt: skip
     """Static INT8 (QDQ, per-channel weights) with a calibration set of raw [0,255] NCHW images.
@@ -83,6 +86,10 @@ def quantize_onnx_int8(fp32_path: str | Path, out_path: str | Path, calib_images
     )
     from onnxruntime.quantization.shape_inference import quant_pre_process
 
+    imgs = list(calib_images)
+    if len(imgs) > MAX_CALIB_IMAGES:  # percentile calibration holds every activation in RAM
+        imgs = [imgs[i] for i in np.linspace(0, len(imgs) - 1, MAX_CALIB_IMAGES).round().astype(int)]
+
     class Reader(CalibrationDataReader):
         def __init__(self, imgs):
             self.it = iter([{INPUT_NAME: im.astype(np.float32)} for im in imgs])
@@ -95,7 +102,7 @@ def quantize_onnx_int8(fp32_path: str | Path, out_path: str | Path, calib_images
     quant_pre_process(str(fp32_path), str(pre), skip_symbolic_shape=True)
     nodes_to_exclude = _nodes_matching(pre, keep_float)
     quantize_static(
-        str(pre), str(out_path), Reader(calib_images), quant_format=QuantFormat.QDQ,
+        str(pre), str(out_path), Reader(imgs), quant_format=QuantFormat.QDQ,
         per_channel=True, activation_type=QuantType.QUInt8, weight_type=QuantType.QInt8,
         nodes_to_exclude=nodes_to_exclude, calibrate_method=CalibrationMethod.Percentile,
         extra_options={"CalibPercentile": 99.99},
