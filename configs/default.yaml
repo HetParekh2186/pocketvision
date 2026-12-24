@@ -79,6 +79,7 @@ export:
   seg_output: argmax        # argmax | probs | logits
   upsample: false           # false = outputs at stride 4, shader upsamples
   parity_images: 100
+  coreml_size: [448, 256]   # (H, W) portrait, ~9:16 like the iPhone camera; null = data.size
   opset: 17
 
 tracking:

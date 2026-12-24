@@ -28,7 +28,10 @@ models.
   breakdown** (share of ops Core ML plans on the Neural Engine, GPU and CPU). That is the spec's
   "compute-unit share", with no Xcode needed.
 * Centre: nearest obstacle (NEAR / MEDIUM / FAR, or metres after **Calibrate 1 m** at one metre from a wall).
-* Warning pill: stairs ahead, floor ends, no walkable floor.
+* Warning pill: stairs ahead, floor ends, no walkable floor. The floor check scans the bottom-centre
+  of the frame, so hold the phone in portrait and tilt it down slightly, as if scanning the path ahead.
+  Release models take a 448x256 portrait input (~9:16) so they see the whole camera frame; a square
+  model would only see the middle 56% and miss the floor near your feet.
 * **Long-press the stats** for benchmark mode and on-device eval export.
 
 ## Files (Files app > On My iPhone > PocketVision)

@@ -329,12 +329,13 @@ def stage_export(cfg: dict, ckpt_path: str | Path, tag: str | None = None) -> di
     raw_calib = [(denormalize(x) * 255).clamp(0, 255) for x in calib]
     results: dict = {}
 
-    def finish(name: str, path: Path, predict, budget_check: bool) -> None:
+    def finish(name: str, path: Path, predict, budget_check: bool, imgs=None) -> None:
         # Core ML int8 is weight-only: it computes in FP16 like the fp16 variant
         fp16_math = "fp16" in name or (name.startswith("coreml") and not name.endswith("fp32"))
         tol = FP16_MAX_REL_ERR if fp16_math else MAX_REL_ERR
-        parity = compare(ref, predict, images, max_rel_err=tol)
-        summ = summarize(evaluate_predictor(predict, cfg, limit=limit))
+        parity = compare(ref, predict, imgs or images, max_rel_err=tol)
+        # a model exported at another input size cannot take the eval sets' fixed-size images
+        summ = summarize(evaluate_predictor(predict, cfg, limit=limit)) if imgs is None else {}
         stage = f"{tag}-{name}"
         results[stage] = {
             "file": str(path),
@@ -387,11 +388,27 @@ def stage_export(cfg: dict, ckpt_path: str | Path, tag: str | None = None) -> di
 
             from pocketvision.export.coreml import coreml_predictor, export_coreml
 
+            # The phone camera is 9:16 portrait; a square input would only see the middle 56% of
+            # the frame (the floor at the bottom never reaches the model). The network is fully
+            # convolutional, so the same weights run at a portrait size. Parity images are resized
+            # to it (content distortion is irrelevant: both sides see the same input).
+            ml_size = tuple(e.get("coreml_size") or size)
+            ml_imgs = ml_calib = None
+            if ml_size != size:
+
+                def _rs(x):
+                    return torch.nn.functional.interpolate(
+                        x, size=ml_size, mode="bilinear", align_corners=False
+                    )
+
+                ml_imgs = [_rs(x) for x in images]
+                ml_calib = [_rs(x) for x in raw_calib]
             for variant in ("fp16", "int8"):
-                p = export_coreml(model, out_dir / f"{tag}_{variant}.mlpackage", size, variant, calib=raw_calib,
-                                  seg_output=e["seg_output"], upsample=e["upsample"], fp16_layers=fp16_layers)  # fmt: skip
+                p = export_coreml(model, out_dir / f"{tag}_{variant}.mlpackage", ml_size, variant,
+                                  calib=ml_calib or raw_calib, seg_output=e["seg_output"], upsample=e["upsample"],
+                                  fp16_layers=fp16_layers)  # fmt: skip
                 if platform.system() == "Darwin":  # Core ML predictions only run on macOS
-                    finish(f"coreml-{variant}", p, coreml_predictor(p), variant == "fp16")
+                    finish(f"coreml-{variant}", p, coreml_predictor(p), variant == "fp16", ml_imgs)
                 else:
                     results[f"{tag}-coreml-{variant}"] = {
                         "file": str(p),
