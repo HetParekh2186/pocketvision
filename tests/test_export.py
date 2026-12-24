@@ -116,3 +116,11 @@ def test_parity_gate_ignores_isolated_outlier_pixels():
     assert rep.passed and rep.depth_max_rel_err > 0.19 and rep.depth_p99_rel_err < 1e-6
     drift = lambda _: {"depth": depth * 1.1, "seg": seg}  # noqa: E731
     assert not compare(ref, drift, x).passed
+
+
+def test_onnx_node_module_rebuilds_pytorch_names():
+    from pocketvision.export.onnx_export import onnx_node_module
+
+    assert onnx_node_module("/model/backbone/blocks.0/blocks.0.0/conv_dw/Conv") == "backbone.blocks.0.0.conv_dw"
+    assert onnx_node_module("/model/backbone/conv_stem/Conv") == "backbone.conv_stem"
+    assert onnx_node_module("/model/depth_head/head/Conv") == "depth_head.head"

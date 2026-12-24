@@ -330,7 +330,9 @@ def stage_export(cfg: dict, ckpt_path: str | Path, tag: str | None = None) -> di
     results: dict = {}
 
     def finish(name: str, path: Path, predict, budget_check: bool) -> None:
-        tol = FP16_MAX_REL_ERR if "fp16" in name else MAX_REL_ERR
+        # Core ML int8 is weight-only: it computes in FP16 like the fp16 variant
+        fp16_math = "fp16" in name or (name.startswith("coreml") and not name.endswith("fp32"))
+        tol = FP16_MAX_REL_ERR if fp16_math else MAX_REL_ERR
         parity = compare(ref, predict, images, max_rel_err=tol)
         summ = summarize(evaluate_predictor(predict, cfg, limit=limit))
         stage = f"{tag}-{name}"
@@ -357,7 +359,8 @@ def stage_export(cfg: dict, ckpt_path: str | Path, tag: str | None = None) -> di
             fp32,
             out_dir / f"{tag}_int8.onnx",
             [x.numpy() for b in raw_calib for x in b.split(1)],
-            fp16_layers,
+            # no float exclusions: the QuantSim-ranked layers did not predict ORT's real error,
+            # and excluding them cut NYU mIoU from 29 to 10 (v0.1.0)
         )
         finish("onnx-int8", int8, onnx_predictor(int8), False)
     if "tflite" in e["formats"]:

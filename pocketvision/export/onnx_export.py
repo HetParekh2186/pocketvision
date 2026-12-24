@@ -69,8 +69,18 @@ def onnx_predictor(path: str | Path):
 
 def quantize_onnx_int8(fp32_path: str | Path, out_path: str | Path, calib_images: Iterable[np.ndarray],
                        keep_float: Iterable[str] = ()) -> Path:  # fmt: skip
-    """Static INT8 (QDQ, per-channel weights) with a calibration set of raw [0,255] NCHW images."""
-    from onnxruntime.quantization import CalibrationDataReader, QuantFormat, QuantType, quantize_static
+    """Static INT8 (QDQ, per-channel weights) with a calibration set of raw [0,255] NCHW images.
+
+    Activation ranges use the 99.99th percentile, not min/max: MobileNetV3's backbone activations
+    are long-tailed, and min/max ranges cost 11 NYU mIoU vs 6 for percentile (v0.1.0, 150 images).
+    """
+    from onnxruntime.quantization import (
+        CalibrationDataReader,
+        CalibrationMethod,
+        QuantFormat,
+        QuantType,
+        quantize_static,
+    )
     from onnxruntime.quantization.shape_inference import quant_pre_process
 
     class Reader(CalibrationDataReader):
@@ -87,18 +97,50 @@ def quantize_onnx_int8(fp32_path: str | Path, out_path: str | Path, calib_images
     quantize_static(
         str(pre), str(out_path), Reader(calib_images), quant_format=QuantFormat.QDQ,
         per_channel=True, activation_type=QuantType.QUInt8, weight_type=QuantType.QInt8,
-        nodes_to_exclude=nodes_to_exclude,
+        nodes_to_exclude=nodes_to_exclude, calibrate_method=CalibrationMethod.Percentile,
+        extra_options={"CalibPercentile": 99.99},
     )  # fmt: skip
     pre.unlink(missing_ok=True)
     return out_path
 
 
+def onnx_node_module(node_name: str) -> str:
+    """'/model/backbone/blocks.0/blocks.0.0/conv_dw/Conv' -> 'backbone.blocks.0.0.conv_dw'.
+
+    The exporter's scope path repeats each Sequential prefix ('blocks.0', then 'blocks.0.0'), so
+    a segment that extends the previous one replaces it. The leading wrapper scope ('model', from
+    DeployWrapper) and the trailing op name are dropped.
+    """
+    segs = [s for s in node_name.split("/") if s][:-1]
+    if segs and segs[0] == "model":
+        segs = segs[1:]
+    parts: list[str] = []
+    for seg in segs:
+        if parts and seg.startswith(parts[-1] + "."):
+            parts[-1] = seg
+        else:
+            parts.append(seg)
+    return ".".join(parts)
+
+
 def _nodes_matching(path: Path, module_names: Iterable[str]) -> list[str]:
-    """Map PyTorch module names (e.g. 'backbone.conv_stem') to ONNX node names."""
-    names = [n.replace(".", "/") for n in module_names]
+    """ONNX node names belonging to the given PyTorch modules (e.g. 'backbone.conv_stem')."""
+    names = list(module_names)
     if not names:
         return []
     import onnx
 
     graph = onnx.load(str(path)).graph
-    return [n.name for n in graph.node if any(f"/{m}/" in n.name or n.name.endswith(f"/{m}") for m in names)]
+    out = []
+    for n in graph.node:
+        mod = onnx_node_module(n.name)
+        if any(mod == m or mod.startswith(m + ".") for m in names):
+            out.append(n.name)
+    missing = [
+        m
+        for m in names
+        if not any(onnx_node_module(o) == m or onnx_node_module(o).startswith(m + ".") for o in out)
+    ]
+    if missing:
+        raise ValueError(f"layers to keep in float not found in the ONNX graph: {missing}")
+    return out

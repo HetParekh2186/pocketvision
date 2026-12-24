@@ -4,8 +4,11 @@ The default input is a Core ML *image* (RGB, 0-255, normalisation folded into th
 passes the camera's CVPixelBuffer straight to Vision, which centre-crops and scales it on the GPU.
 `image_input=False` gives a plain 1x3xHxW float tensor input instead.
 
-Variants: fp32 (parity reference), fp16 (default for the Neural Engine), int8 (W8A8: activations
-calibrated on own-video frames, then per-channel int8 weights; layers in `fp16_layers` are skipped).
+Variants: fp32 (parity reference), fp16 (default for the Neural Engine), int8 (per-channel int8
+weights, FP16 compute: half the size of fp16 at ~no accuracy cost). `int8_activations=True` also
+quantizes activations (W8A8, calibrated; layers in `fp16_layers` skipped), but MobileNetV3's
+long-tailed backbone activations do not survive 8 bits without QAT: on v0.1.0, ONNX W8A16 lost
+0.5 mIoU and W16A8 lost 8.4, and Core ML W8A8 reached only 81% seg agreement.
 """
 
 from __future__ import annotations
@@ -33,7 +36,7 @@ def _to_pil(raw_chw: torch.Tensor) -> Image.Image:
 def export_coreml(model: torch.nn.Module, path: str | Path, size: tuple[int, int], variant: str = "fp16",
                   calib: Iterable[torch.Tensor] | None = None, seg_output: str = "argmax",
                   upsample: bool = False, image_input: bool = True,
-                  fp16_layers: Iterable[str] = ()) -> Path:  # fmt: skip
+                  fp16_layers: Iterable[str] = (), int8_activations: bool = False) -> Path:  # fmt: skip
     import coremltools as ct
 
     wrapper = DeployWrapper(model.cpu().eval(), seg_output=seg_output, upsample=upsample).eval()
@@ -62,16 +65,21 @@ def export_coreml(model: torch.nn.Module, path: str | Path, size: tuple[int, int
             linear_quantize_weights,
         )
 
-        raws = [im for x in (calib or []) for im in x]  # each 3xHxW raw [0, 255]
-        if not raws:
-            raise ValueError("int8 Core ML export needs calibration images")
-        samples = [{"image": _to_pil(r) if image_input else r[None].numpy().astype(np.float32)} for r in raws]
-        op_cfg = OpLinearQuantizerConfig(mode="linear_symmetric", dtype="int8")
-        skip = _op_names_for(mlmodel, fp16_layers)
-        cfg = OptimizationConfig(global_config=op_cfg, op_name_configs={n: None for n in skip})
-        if skip:
-            log.info("Core ML int8: keeping %d ops in fp16 for %s", len(skip), list(fp16_layers))
-        mlmodel = experimental.linear_quantize_activations(mlmodel, cfg, samples)
+        op_cfg = OpLinearQuantizerConfig(mode="linear_symmetric", dtype="int8", granularity="per_channel")
+        if int8_activations:
+            raws = [im for x in (calib or []) for im in x]  # each 3xHxW raw [0, 255]
+            if not raws:
+                raise ValueError("W8A8 Core ML export needs calibration images")
+            samples = [
+                {"image": _to_pil(r) if image_input else r[None].numpy().astype(np.float32)} for r in raws
+            ]
+            skip = _op_names_for(mlmodel, fp16_layers)
+            cfg = OptimizationConfig(global_config=op_cfg, op_name_configs={n: None for n in skip})
+            if skip:
+                log.info("Core ML int8: keeping %d ops in fp16 for %s", len(skip), list(fp16_layers))
+            mlmodel = experimental.linear_quantize_activations(mlmodel, cfg, samples)
+        else:
+            cfg = OptimizationConfig(global_config=op_cfg)
         mlmodel = linear_quantize_weights(mlmodel, cfg)
     mlmodel.short_description = f"PocketVision depth + 12-class segmentation ({variant})"
     path = Path(path)
