@@ -58,7 +58,19 @@ final class FloorEdgeTests: XCTestCase {
     }
 
     func testClear() { XCTAssertEqual(FloorEdge().analyze(seg: seg(30), width: w, height: h).warning, .none) }
-    func testFloorEnds() { XCTAssertEqual(FloorEdge().analyze(seg: seg(4), width: w, height: h).warning, .floorEnds) }
+    func testFloorEnds() { XCTAssertEqual(FloorEdge().analyze(seg: seg(8), width: w, height: h).warning, .floorEnds) }
+
+    func testFeetAtBottomIgnored() {
+        var s = seg(30)
+        for y in (h - 3)..<h { for x in 0..<w { s[y * w + x] = UInt8(Classes.person) } }
+        XCTAssertEqual(FloorEdge().analyze(seg: s, width: w, height: h).warning, .none)
+    }
+
+    func testOneNoisyRowTolerated() {
+        var s = seg(30)
+        for x in 0..<w { s[(h - 8) * w + x] = UInt8(Classes.person) }
+        XCTAssertEqual(FloorEdge().analyze(seg: s, width: w, height: h).warning, .none)
+    }
     func testNoFloor() { XCTAssertEqual(FloorEdge().analyze(seg: seg(0), width: w, height: h).warning, .noFloor) }
 
     func testStairsPriority() {
