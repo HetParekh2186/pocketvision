@@ -123,6 +123,27 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Time every compute unit back to back (bare prediction and the full Vision path).
+    func runComputeSweep() {
+        guard let source = models.first(where: { $0.name == selected }) else { return }
+        let p = processor
+        camera.stop()
+        status = "Compute sweep starting…"
+        p.queue.async {
+            p.benchmarking = true
+            defer { p.benchmarking = false }
+            do {
+                let (_, summary) = try ComputeSweep.run(source: source) { msg in
+                    Task { @MainActor in self.status = msg }
+                }
+                Task { @MainActor in self.status = summary }
+            } catch {
+                Task { @MainActor in self.status = error.localizedDescription }
+            }
+            Task { @MainActor in self.camera.start() }
+        }
+    }
+
     func runEvalExport() {
         let p = processor
         p.queue.async {

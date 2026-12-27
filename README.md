@@ -11,10 +11,10 @@ The point is the gap between a research model and a shipped one: distill Depth A
 SegFormer-B5 into a ~50x smaller two-headed student, prune and quantize it, export it to the
 phone's accelerator, and measure what every step cost and gained, on a real device.
 
-> **Status:** the full pipeline, tests, CI/CD and the Android app are built and run end to end
-> on synthetic data. Real numbers need the datasets, a training GPU and a phone; see
-> [docs/PLAN.md](docs/PLAN.md). No result in this repo is reported until the benchmark protocol
-> has produced it.
+> **Status:** trained on NYU Depth V2 + ADE20K and running on an iPhone 17 Pro: about 7 ms per
+> frame with 99% of ops on the Neural Engine, 30 fps live, 0.122 AbsRel on NYU and 55.0 mIoU on
+> ADE20K. Results, the INT8 analysis and limits are in [docs/WRITEUP.md](docs/WRITEUP.md). The
+> trained models and the iOS app are on the [v0.1.0 release](../../releases/tag/v0.1.0).
 
 ## How it works
 

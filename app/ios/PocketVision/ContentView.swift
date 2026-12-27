@@ -87,6 +87,7 @@ struct ContentView: View {
             .onChange(of: geo.size) { _, s in model.viewSize = s }
         }
         .confirmationDialog("Benchmark tools", isPresented: $showTools) {
+            Button("Compute sweep: time ALL / ANE / GPU / CPU") { model.runComputeSweep() }
             Button("Benchmark: 1000 frames (fixed video)") { model.runBenchmark(frames: 1050) }
             Button("Sustained run: 10 minutes (fixed video)") { model.runBenchmark(frames: 30 * 60 * 10) }
             Button("On-device eval: export outputs") { model.runEvalExport() }

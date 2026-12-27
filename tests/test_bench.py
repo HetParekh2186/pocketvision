@@ -130,3 +130,35 @@ def test_report_table_and_charts(tmp_path):
 
 def test_percentiles_empty():
     assert percentiles([])["n"] == 0
+
+
+def test_sweep_table_takes_median_across_runs(tmp_path):
+    import json
+
+    from pocketvision.bench.device import sweep_table
+
+    def rep(scale):
+        t = lambda v: {"p50": v * scale, "p95": v * scale + 1, "mean": v * scale, "n": 300}  # noqa: E731
+        rows = [
+            {"unit": u, "load_ms": 100.0, "predict": t(v), "vision": t(v + 4)}
+            for u, v in (("ALL", 2.0), ("CPU", 5.0))
+        ]
+        return {
+            "model": "final_fp16",
+            "device": "iPhone18,1",
+            "input": "256x448",
+            "warmup": 50,
+            "thermal_start": 0,
+            "thermal_end": 0,
+            "rows": rows,
+        }
+
+    paths = []
+    for k, scale in enumerate((1.0, 2.0, 3.0)):
+        p = tmp_path / f"s{k}.json"
+        p.write_text(json.dumps(rep(scale)), encoding="utf-8")
+        paths.append(p)
+    table = sweep_table(paths)
+    assert "| ALL | 4.00 | 5.00 | 12.00 |" in table
+    assert "| CPU | 10.00 |" in table
+    assert "3 run(s)" in table

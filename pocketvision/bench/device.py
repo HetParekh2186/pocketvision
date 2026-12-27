@@ -106,3 +106,39 @@ def regression_check(current: dict, baseline: dict, max_rise: float = 0.10) -> d
     cur, base = current["frame_ms"]["p95"], baseline["frame_ms"]["p95"]
     rise = (cur - base) / base
     return {"p95_now": cur, "p95_baseline": base, "rise": rise, "passed": rise <= max_rise}
+
+
+def sweep_table(paths: list[str | Path]) -> str:
+    """Markdown table from the iOS app's compute sweep JSON (Benchmark tools -> Compute sweep).
+
+    With several sweep files (repeat runs), each cell is the median across files.
+    ``predict`` is bare MLModel.prediction; ``vision`` is the app's full per-frame path.
+    """
+    import json
+
+    reports = [json.loads(Path(p).read_text(encoding="utf-8")) for p in paths]
+    if not reports:
+        raise ValueError("no sweep files")
+    first = reports[0]
+    units = [r["unit"] for r in first["rows"]]
+
+    def med(unit: str, key: str, sub: str | None) -> float:
+        vals = []
+        for rep in reports:
+            row = next(r for r in rep["rows"] if r["unit"] == unit)
+            vals.append(row[key] if sub is None else row[key][sub])
+        return float(np.median(vals))
+
+    lines = [
+        f"{first['model']} on {first['device']}, input {first['input']}, "
+        f"{len(reports)} run(s), {first['rows'][0]['predict']['n']} timed calls each",
+        "",
+        "| Compute | Inference p50 (ms) | p95 | Full Vision path p50 (ms) | p95 | Load (ms) |",
+        "|---|---|---|---|---|---|",
+    ]
+    for u in units:
+        lines.append(
+            f"| {u} | {med(u, 'predict', 'p50'):.2f} | {med(u, 'predict', 'p95'):.2f} | "
+            f"{med(u, 'vision', 'p50'):.2f} | {med(u, 'vision', 'p95'):.2f} | {med(u, 'load_ms', None):.0f} |"
+        )
+    return "\n".join(lines)

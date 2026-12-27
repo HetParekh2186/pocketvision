@@ -81,6 +81,8 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("tflite")
     sp.add_argument("--stage", required=True, help="stage name to attach the timing to")
     sp.add_argument("--delegate", default="gpu", choices=["gpu", "nnapi", "cpu"])
+    sp = add("sweep-report", "markdown table from iOS compute-sweep JSON files", config=False)
+    sp.add_argument("sweeps", nargs="+")
     sp = add("device-csv", "summarise app benchmark-mode CSVs (median of runs)", config=False)
     sp.add_argument("csvs", nargs="+")
     sp.add_argument("--baseline", help="previous summary json for the 10%% p95 regression gate")
@@ -195,6 +197,10 @@ def main(argv: list[str] | None = None) -> int:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(r, indent=2), encoding="utf-8")
         _print(r)
+    elif args.cmd == "sweep-report":
+        from pocketvision.bench.device import sweep_table
+
+        print(sweep_table(args.sweeps))
     elif args.cmd == "device-csv":
         from pocketvision.bench.device import median_of_runs, read_device_csv, regression_check
 
