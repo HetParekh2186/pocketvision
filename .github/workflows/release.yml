@@ -52,7 +52,7 @@ jobs:
           python-version: "3.11"
       - name: Python sdist + wheel
         run: pip install build && python -m build
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
