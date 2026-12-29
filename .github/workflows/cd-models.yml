@@ -42,7 +42,7 @@ jobs:
           echo "models=$N" >> "$GITHUB_OUTPUT"
           echo "coreml=$((M + C))" >> "$GITHUB_OUTPUT"
           echo "release $TAG has $N .tflite, $M Core ML and $C checkpoint assets"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.t.outputs.models != '0'
         with:
           ref: ${{ steps.t.outputs.tag }}
